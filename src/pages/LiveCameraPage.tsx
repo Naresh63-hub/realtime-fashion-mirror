@@ -16,6 +16,8 @@ import {
   ShieldCheck,
   AlertCircle,
   Zap,
+  Sun,
+  User,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useVirtualTryOn } from '../hooks/useVirtualTryOn';
@@ -41,6 +43,8 @@ export const LiveCameraPage: React.FC = () => {
   const [showMask, setShowMask] = useState(false);
   const [captured, setCaptured] = useState<string | null>(null);
   const [capturedClean, setCapturedClean] = useState<string | null>(null);
+  const [studioLight, setStudioLight] = useState(false);
+  const [showFramingGuide, setShowFramingGuide] = useState(true);
 
   const {
     engineReady,
@@ -502,10 +506,54 @@ export const LiveCameraPage: React.FC = () => {
               className="tryon-canvas"
               role="img"
               aria-label={t('a11y.canvas_label')}
+              style={
+                studioLight
+                  ? { filter: 'brightness(1.18) contrast(1.08) saturate(1.06)' }
+                  : undefined
+              }
             />
 
             {/* Overlays */}
             <div className="pointer-events-none absolute inset-0">
+              {/* Humanoid Stance & Shoulder Framing Guide */}
+              {cameraActive && showFramingGuide && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none transition-opacity duration-300">
+                  <svg
+                    viewBox="0 0 400 400"
+                    className={`w-60 h-60 sm:w-80 sm:h-80 transition-all duration-300 ${
+                      tracking === 'tracking'
+                        ? 'stroke-emerald-400 drop-shadow-[0_0_12px_rgba(52,211,153,0.4)]'
+                        : 'stroke-white/30'
+                    }`}
+                    fill="none"
+                    strokeWidth="1.8"
+                    strokeDasharray={tracking === 'tracking' ? 'none' : '6 6'}
+                  >
+                    {/* Head contour */}
+                    <ellipse cx="200" cy="100" rx="42" ry="54" />
+                    {/* Neck guides */}
+                    <path d="M 186 154 L 186 178" />
+                    <path d="M 214 154 L 214 178" />
+                    {/* Shoulders & Upper Torso contour */}
+                    <path d="M 186 178 C 160 184, 110 200, 75 235 C 70 240, 68 250, 68 270 L 68 375" />
+                    <path d="M 214 178 C 240 184, 290 200, 325 235 C 330 240, 332 250, 332 270 L 332 375" />
+                    {/* Center alignment pip */}
+                    <circle cx="200" cy="100" r="3" className={tracking === 'tracking' ? 'fill-emerald-400' : 'fill-white/40'} />
+                  </svg>
+                  <div className="mt-2">
+                    <span
+                      className={`px-3 py-1 rounded-full text-[11px] font-mono font-semibold backdrop-blur-md border ${
+                        tracking === 'tracking'
+                          ? 'bg-emerald-950/70 border-emerald-500/40 text-emerald-300 shadow-md shadow-emerald-950/40'
+                          : 'bg-black/70 border-white/20 text-slate-300 shadow-md'
+                      }`}
+                    >
+                      {tracking === 'tracking' ? '✓ POSE ALIGNED' : 'ALIGN HEAD & SHOULDERS HERE'}
+                    </span>
+                  </div>
+                </div>
+              )}
+
               <div className="absolute left-4 top-4 flex items-center gap-2">
                 {cameraActive && <TrackingPill status={tracking} />}
               </div>
@@ -630,6 +678,40 @@ export const LiveCameraPage: React.FC = () => {
                 >
                   <Camera className="h-3.5 w-3.5" />
                   <span>{t('controls.capture_photo')}</span>
+                </button>
+
+                {/* Studio Lighting Enhancer */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !studioLight;
+                    setStudioLight(next);
+                    toast.info(next ? '☀️ Studio Lighting: ON (Enhanced exposure & contrast)' : 'Studio Lighting: OFF');
+                  }}
+                  className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition backdrop-blur-md shadow-md ${
+                    studioLight
+                      ? 'border-amber-400/50 bg-amber-400/20 text-amber-200 shadow-amber-950/40'
+                      : 'border-white/[0.1] bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
+                  }`}
+                  title="Enhance exposure, contrast and saturation for dim lighting"
+                >
+                  <Sun className={`h-3.5 w-3.5 ${studioLight ? 'text-amber-300' : 'text-slate-400'}`} />
+                  <span>{studioLight ? 'Studio Light: ON' : 'Studio Light: OFF'}</span>
+                </button>
+
+                {/* Stance Framing Guide Toggle */}
+                <button
+                  type="button"
+                  onClick={() => setShowFramingGuide((v) => !v)}
+                  className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition backdrop-blur-md shadow-md ${
+                    showFramingGuide
+                      ? 'border-indigo-500/50 bg-indigo-500/20 text-indigo-300 shadow-indigo-950/40'
+                      : 'border-white/[0.1] bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
+                  }`}
+                  title="Toggle stance & shoulder framing guide"
+                >
+                  <User className={`h-3.5 w-3.5 ${showFramingGuide ? 'text-indigo-400' : 'text-slate-400'}`} />
+                  <span>{showFramingGuide ? 'Guide: ON' : 'Guide: OFF'}</span>
                 </button>
 
                 {/* AI Live Keyframe Toggle Switch */}

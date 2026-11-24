@@ -52,6 +52,11 @@ function isValidGarmentImage(u) {
 function extractFromHtml(html, targetUrl) {
   const parsedUrl = new URL(targetUrl);
   const hostname = parsedUrl.hostname.toLowerCase();
+  const GENERIC_TITLES = [
+    'robot check', 'amazon', 'amazon.in', 'online shopping', 'myntra', 'ajio',
+    'zara', 'uniqlo', 'page not found', '404', 'error', 'security verification',
+    'captcha', 'fashion apparel', 'shop', 'product'
+  ];
 
   // 1. Title Discovery
   let title = '';
@@ -71,11 +76,36 @@ function extractFromHtml(html, targetUrl) {
       title = pageTitle[1].replace(/\s*[:|]\s*(?:Amazon(?:\.in)?|Myntra|AJIO|Zara|Uniqlo|Shopify).*$/i, '').trim();
     }
   }
+
+  // Reject generic / anti-bot titles
+  if (title && GENERIC_TITLES.includes(title.toLowerCase().trim())) {
+    title = '';
+  }
+
+  // Fallback to URL pathname slug if title was not in HTML or blocked by anti-bot
   if (!title) {
-    const slugParts = parsedUrl.pathname.split('/').filter(p => p && !p.startsWith('ref=') && !['dp', 'gp', 'product', 'buy'].includes(p.toLowerCase()));
-    const slug = slugParts[0] || 'Fashion Apparel';
-    title = decodeURIComponent(slug).replace(/[-_]+/g, ' ').trim();
-    title = title.charAt(0).toUpperCase() + title.slice(1);
+    const slugParts = parsedUrl.pathname.split('/').filter(p => {
+      if (!p) return false;
+      const lower = p.toLowerCase();
+      if (lower.startsWith('ref=') || lower.startsWith('qid=') || lower.startsWith('sr=') || lower.startsWith('spc=') || lower.startsWith('crid=') || lower.startsWith('sspa')) return false;
+      if (['dp', 'gp', 'product', 'products', 'item', 'buy', 'in', 'en', 'shop'].includes(lower)) return false;
+      if (/^[a-z0-9]{10}$/i.test(p)) return false; // ASIN or product id
+      if (/^\d+$/.test(p)) return false;
+      return true;
+    });
+    const slug = slugParts.sort((a, b) => b.length - a.length)[0] || '';
+    if (slug) {
+      title = decodeURIComponent(slug)
+        .replace(/[-_]+/g, ' ')
+        .replace(/\.html?/gi, '')
+        .replace(/\b(?:ref|sspa|spons|sr|\d+)\b/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      title = title.charAt(0).toUpperCase() + title.slice(1);
+    }
+    if (!title || title.length < 3) {
+      title = 'Fashion Apparel';
+    }
   }
 
   // 2. Price Discovery
@@ -141,8 +171,19 @@ function extractFromHtml(html, targetUrl) {
   }
 
   const cleanImages = Array.from(new Set(images));
-  const category = inferCategory(title);
-  const fallbackImg = `/garments/${category === 'kurti' ? 'kurta' : category === 'shirt' ? 'shirt' : category === 'jacket' ? 'jacket' : 'tee'}.png`;
+  const category = inferCategory(title + ' ' + targetUrl);
+  const fallbackImg = `/garments/${
+    category === 'kurti' ? 'kurta' :
+    category === 'shirt' ? 'shirt' :
+    category === 'jacket' ? 'jacket' :
+    category === 'dress' ? 'dress' :
+    category === 'top' ? 'top' : 'tee'
+  }.png`;
+  const altFallbackImg = `/garments/${
+    category === 'kurti' ? 'kurti' :
+    category === 'jacket' ? 'bomber' :
+    category === 'shirt' ? 'kurta' : 'top'
+  }.png`;
 
   // 4. Brand Discovery
   let brand = 'Fashion Retailer';
@@ -156,13 +197,20 @@ function extractFromHtml(html, targetUrl) {
     }
   }
 
+  let defaultPrice = 799;
+  if (category === 'kurti') defaultPrice = 480;
+  else if (category === 'shirt') defaultPrice = 1899;
+  else if (category === 'jacket') defaultPrice = 3499;
+  else if (category === 'dress') defaultPrice = 2899;
+  else if (category === 'top') defaultPrice = 1199;
+
   return {
     title,
     brand,
-    price: price || 480,
+    price: price || defaultPrice,
     currency: 'INR',
     category,
-    images: cleanImages.length > 0 ? cleanImages : [fallbackImg],
+    images: cleanImages.length > 0 ? cleanImages : [fallbackImg, altFallbackImg],
     selected_image_url: cleanImages[0] || fallbackImg,
     original_url: targetUrl,
     retailer: hostname.replace('www.', '').split('.')[0].toUpperCase(),

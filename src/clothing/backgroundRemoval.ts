@@ -69,15 +69,24 @@ export function removeBackground(
     push(y * width + width - 1);
   }
 
+  const backupAlpha = new Uint8ClampedArray(width * height);
+  for (let i = 0, p = 3; i < backupAlpha.length; i++, p += 4) {
+    backupAlpha[i] = data[p];
+  }
+
+  const bgIsLight = luma(bg.r, bg.g, bg.b) > 200;
+
   while (queue.length > 0) {
     const idx = queue.pop() as number;
     const o = idx * 4;
     const r = data[o], g = data[o + 1], b = data[o + 2];
 
-    const similar = rgbDistance({ r, g, b }, bg) < tolerance;
-    const bright = luma(r, g, b) > cfg.BG_LUMA_THRESHOLD;
+    const dist = rgbDistance({ r, g, b }, bg);
+    const similar = dist < tolerance;
+    // Allow slightly relaxed tolerance only if the background itself is a light studio backdrop
+    const matchesStudioBg = bgIsLight && luma(r, g, b) > cfg.BG_LUMA_THRESHOLD && dist < tolerance * 1.5;
 
-    if (!similar && !bright) continue;
+    if (!similar && !matchesStudioBg) continue;
 
     data[o + 3] = 0;
     removed++;
@@ -88,6 +97,15 @@ export function removeBackground(
     if (x < width - 1) push(idx + 1);
     if (y > 0) push(idx - width);
     if (y < height - 1) push(idx + width);
+  }
+
+  // Safety guard: if flood removal consumed almost the entire image (>92%),
+  // the garment was mistakenly eroded. Restore original alpha to protect the garment.
+  if (removed / (width * height) > 0.92) {
+    for (let i = 0, p = 3; i < backupAlpha.length; i++, p += 4) {
+      data[p] = backupAlpha[i];
+    }
+    return { removed: 0 };
   }
 
   featherEdges(data, width, height);

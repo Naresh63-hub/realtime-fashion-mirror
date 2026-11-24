@@ -129,7 +129,34 @@ export const VirtualTryOnResultsPage: React.FC = () => {
     });
   }, [personImg, offsetY, offsetX, scale, widthFactor, rotation, opacity, framingPreset, recomputeDrape]);
 
-  // Quick preset handlers
+  // Quick fit & silhouette preset handlers
+  const handlePresetSlimFit = () => {
+    setScale(0.95);
+    setWidthFactor(0.92);
+    setOffsetY(0);
+    setOffsetX(0);
+    setRotation(0);
+    toast.success('Applied Slim Fit preset (tailored, tapered silhouette).');
+  };
+
+  const handlePresetRegularFit = () => {
+    setScale(1.0);
+    setWidthFactor(1.0);
+    setOffsetY(0);
+    setOffsetX(0);
+    setRotation(0);
+    toast.success('Applied Regular Fit preset (classic anatomical drape).');
+  };
+
+  const handlePresetOversizedFit = () => {
+    setScale(1.12);
+    setWidthFactor(1.16);
+    setOffsetY(8);
+    setOffsetX(0);
+    setRotation(0);
+    toast.success('Applied Oversized / Relaxed Streetwear preset.');
+  };
+
   const handlePresetPortrait = () => {
     setFramingPreset('portrait');
     setOffsetY(0);
@@ -562,25 +589,20 @@ export const VirtualTryOnResultsPage: React.FC = () => {
 
           {viewMode === 'slider' ? (
             <div className="relative aspect-[3/4] max-h-[620px] w-full overflow-hidden rounded-3xl border border-white/[0.08] bg-[#030407] shadow-2xl select-none backdrop-blur-xl group">
-              {/* After (Generated result) - background layer */}
+              {/* After (Generated result) - background base layer */}
               <img
                 src={currentResultImg}
                 alt="After: Virtual Try-On Result"
-                className="absolute inset-0 h-full w-full object-contain"
+                className="absolute inset-0 h-full w-full object-contain pointer-events-none"
               />
 
-              {/* Before (Original photograph) - clipped overlay */}
-              <div
-                className="absolute inset-y-0 left-0 overflow-hidden"
-                style={{ width: `${sliderPos}%` }}
-              >
-                <img
-                  src={personImg}
-                  alt="Before: Original Photograph"
-                  className="absolute inset-0 h-full w-full object-contain max-w-none"
-                  style={{ width: '100%', height: '100%' }}
-                />
-              </div>
+              {/* Before (Original photograph) - pixel-perfect clipped overlay with clip-path */}
+              <img
+                src={personImg}
+                alt="Before: Original Photograph"
+                className="absolute inset-0 h-full w-full object-contain pointer-events-none"
+                style={{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }}
+              />
 
               {/* Slider Divider Line & Thumb */}
               <div
@@ -714,6 +736,40 @@ export const VirtualTryOnResultsPage: React.FC = () => {
                   >
                     <RotateCcw className="h-3 w-3" />
                     <span>Reset</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 1-Tap Fit & Silhouette Presets */}
+              <div className="space-y-2">
+                <label className="font-mono text-xs uppercase tracking-wider font-semibold text-slate-300 flex items-center justify-between">
+                  <span>1-Tap Fit Presets:</span>
+                  <span className="text-[11px] text-slate-400 font-normal">Instant tailoring</span>
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={handlePresetSlimFit}
+                    className="flex flex-col items-center justify-center gap-1 px-3 py-2 text-xs font-semibold rounded-xl border border-white/[0.08] bg-white/[0.03] text-slate-200 hover:border-indigo-400/50 hover:bg-white/[0.06] transition"
+                  >
+                    <span className="font-bold text-indigo-300">Slim Fit</span>
+                    <span className="text-[10px] text-slate-400 font-normal">Tapered 92%</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePresetRegularFit}
+                    className="flex flex-col items-center justify-center gap-1 px-3 py-2 text-xs font-semibold rounded-xl border border-indigo-500/40 bg-indigo-600/20 text-white hover:bg-indigo-600/30 transition shadow-sm"
+                  >
+                    <span className="font-bold text-white">Regular Fit</span>
+                    <span className="text-[10px] text-indigo-200 font-normal">Classic 100%</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePresetOversizedFit}
+                    className="flex flex-col items-center justify-center gap-1 px-3 py-2 text-xs font-semibold rounded-xl border border-white/[0.08] bg-white/[0.03] text-slate-200 hover:border-indigo-400/50 hover:bg-white/[0.06] transition"
+                  >
+                    <span className="font-bold text-fuchsia-300">Oversized</span>
+                    <span className="text-[10px] text-slate-400 font-normal">Relaxed 115%</span>
                   </button>
                 </div>
               </div>

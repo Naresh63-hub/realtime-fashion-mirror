@@ -168,7 +168,18 @@ function extractSmartSlug(parsedUrl: URL): { title: string; brand: string; categ
   // Exclude non-product path parts: query prefixes, dp, gp, product, ids, tracking refs
   const filtered = rawParts.filter((part) => {
     const p = part.toLowerCase();
-    if (p.startsWith('ref=') || p.startsWith('qid=') || p.startsWith('sr=')) return false;
+    if (
+      p.startsWith('ref=') ||
+      p.startsWith('qid=') ||
+      p.startsWith('sr=') ||
+      p.startsWith('sspa') ||
+      p.startsWith('spons') ||
+      p.startsWith('crid=') ||
+      p.startsWith('spc=') ||
+      p.startsWith('sp_csd=')
+    ) {
+      return false;
+    }
     if (['dp', 'gp', 'product', 'products', 'item', 'p', 'buy', 'in', 'en', 'shop'].includes(p)) return false;
     if (/^[A-Z0-9]{10}$/i.test(p)) return false; // ASIN or product ID like B0CNM4VGHP
     if (/^\d+$/.test(p)) return false; // numeric IDs
@@ -198,7 +209,7 @@ function extractSmartSlug(parsedUrl: URL): { title: string; brand: string; categ
   let cleanTitle = decodeURIComponent(primarySlug)
     .replace(/[-_]+/g, ' ')
     .replace(/\.html?/gi, '')
-    .replace(/\b(?:ref|sspa|sr|\d+)\b/gi, '')
+    .replace(/\b(?:ref|sspa|spons|sr|\d+)\b/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
 

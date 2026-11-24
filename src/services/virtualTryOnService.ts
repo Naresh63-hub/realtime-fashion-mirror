@@ -29,6 +29,7 @@ import type {
 import { ClothingCategory as CC, LandmarkIndex } from '../types';
 import { ImagePoseService } from './imagePoseService';
 import { getBackendApiUrl } from './productExtractor';
+import { removeBackground } from '../clothing/backgroundRemoval';
 
 export interface TryOnFitOptions {
   offsetY?: number; // In pixels, e.g. -400 to +400
@@ -619,12 +620,32 @@ export class VirtualTryOnService {
               ctx.translate(-cx, -cy);
             }
 
+            // Automatic background removal for real store photos (strips white/light backdrops)
+            let garmentSource: CanvasImageSource = garmentImg;
+            try {
+              const offCanvas = document.createElement('canvas');
+              offCanvas.width = garmentImg.naturalWidth || 600;
+              offCanvas.height = garmentImg.naturalHeight || 800;
+              const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
+              if (offCtx) {
+                offCtx.drawImage(garmentImg, 0, 0, offCanvas.width, offCanvas.height);
+                const imgData = offCtx.getImageData(0, 0, offCanvas.width, offCanvas.height);
+                const stats = removeBackground(imgData);
+                if (stats.removed > 0) {
+                  offCtx.putImageData(imgData, 0, 0);
+                  garmentSource = offCanvas;
+                }
+              }
+            } catch {
+              // Fall back to direct image if canvas tainted
+            }
+
             // Soft body drop shadow for natural depth
             ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
             ctx.shadowBlur = 14;
             ctx.shadowOffsetY = 6;
             ctx.globalAlpha = opacity;
-            ctx.drawImage(garmentImg, targetX, targetY, targetWidth, targetHeight);
+            ctx.drawImage(garmentSource, targetX, targetY, targetWidth, targetHeight);
             ctx.restore();
 
             // 5. Ambient drape lighting falloff to match photographic lighting

@@ -278,31 +278,43 @@ async def extract_product_from_url(url: str) -> UrlExtractResponse:
 
     # Next check OpenGraph / Twitter title (if not generic domain placeholder)
     GENERIC_TITLES = {
-        "amazon", "amazon.in", "online shopping", "myntra", "ajio", "zara",
-        "uniqlo", "h&m", "page not found", "404", "error", "fashion product", "in", "en"
+        "amazon", "amazon.in", "amazon.com", "online shopping", "myntra", "ajio", "zara",
+        "uniqlo", "h&m", "page not found", "404", "error", "fashion product", "in", "en",
+        "robot check", "captcha", "security verification"
     }
 
-    if not title or len(title) < 5 or title.lower() in GENERIC_TITLES:
+    def is_generic(t: Optional[str]) -> bool:
+        if not t or len(t.strip()) < 4:
+            return True
+        low = t.strip().lower()
+        return low in GENERIC_TITLES or low.startswith("amazon.")
+
+    if is_generic(title):
         og_t = extract_meta_tag(html_content, "og:title") or extract_meta_tag(html_content, "twitter:title")
-        if og_t and og_t.strip().lower() not in GENERIC_TITLES:
+        if og_t and not is_generic(og_t):
             title = html_parser.unescape(og_t).strip()
 
     # Next check <title> tag with cleanup
-    if not title or len(title) < 5 or title.lower() in GENERIC_TITLES:
+    if is_generic(title):
         title_match = re.search(r"<title[^>]*>(.*?)</title>", html_content, re.IGNORECASE | re.DOTALL)
         if title_match:
             raw_title = html_parser.unescape(title_match.group(1)).strip()
             # Clean common store suffixes (e.g. ": Amazon.in: Clothing & Accessories", "| Myntra")
-            clean_title = re.sub(r"\s*[:|]\s*(?:Amazon(?:\.in)?|Myntra|AJIO|Zara|Uniqlo|Shopify).*$", "", raw_title, flags=re.IGNORECASE)
+            clean_title = re.sub(r"\s*[:|]\s*(?:Amazon(?:\.[a-z]{2,3})?|Myntra|AJIO|Zara|Uniqlo|Shopify).*$", "", raw_title, flags=re.IGNORECASE)
             clean_title = clean_title.strip()
-            if clean_title and clean_title.lower() not in GENERIC_TITLES:
+            if not is_generic(clean_title):
                 title = clean_title
 
     # Fallback to URL path slug or catalog fixture
-    if not title or len(title) < 5 or title.lower() in GENERIC_TITLES:
+    if is_generic(title):
         path_parts = [
             p for p in parsed.path.split("/")
-            if p and not p.isdigit() and not p.lower().startswith("ref=")
+            if p and not p.isdigit()
+            and not p.lower().startswith("ref=")
+            and not p.lower().startswith("sspa")
+            and not p.lower().startswith("spons")
+            and not p.lower().startswith("qid=")
+            and not p.lower().startswith("sr=")
             and p.lower() not in ("dp", "gp", "product", "products", "item", "buy", "p", "in", "en", "shop")
             and not re.match(r"^[A-Z0-9]{10}$", p, re.IGNORECASE)
         ]
@@ -312,11 +324,11 @@ async def extract_product_from_url(url: str) -> UrlExtractResponse:
             slug = re.sub(r"\.html?$", "", slug, flags=re.IGNORECASE)
             slug = re.sub(r"-p\d+$", "", slug, flags=re.IGNORECASE)
             clean_slug = slug.replace("-", " ").replace("_", " ").title().strip()
-            if clean_slug and clean_slug.lower() not in GENERIC_TITLES:
+            if clean_slug and not is_generic(clean_slug):
                 title = clean_slug
 
     # If still generic or empty, use catalog fixture
-    if not title or len(title) < 4 or title.lower() in GENERIC_TITLES:
+    if is_generic(title):
         fixture = find_catalog_fixture(hostname)
         if fixture:
             title = fixture["title"]
