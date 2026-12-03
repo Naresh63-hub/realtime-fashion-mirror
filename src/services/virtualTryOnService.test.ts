@@ -12,6 +12,9 @@ describe('VirtualTryOnService', () => {
         '/garments/tee.svg'
       ).valid
     ).toBe(true);
+    expect(
+      VirtualTryOnService.validateInputs('/models/female_studio.jpg', '/garments/tee.png').valid
+    ).toBe(true);
   });
 
   it('creates and tracks try-on jobs', async () => {

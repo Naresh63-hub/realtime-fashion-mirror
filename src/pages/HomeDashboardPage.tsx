@@ -143,10 +143,10 @@ export const HomeDashboardPage: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Upload your portrait or paste any retail URL (Zara, Myntra, Amazon) to drape garments with customized fit sliders.
+                01 Pick a studio model or upload your portrait, 02 add store links or apparel, 03 generate, adjust fit &amp; download.
               </p>
               <div className="flex items-center justify-end text-xs font-semibold text-purple-400 group-hover:text-purple-300 pt-2">
-                <span>Upload Photo →</span>
+                <span>Open 3-Step Studio →</span>
               </div>
             </div>
           </div>

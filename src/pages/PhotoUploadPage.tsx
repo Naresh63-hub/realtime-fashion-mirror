@@ -16,11 +16,14 @@ import {
   ArrowRight,
   SlidersHorizontal,
   CheckCircle2,
+  Users,
+  Radio,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useApp } from '../context/AppContext';
 import { VirtualTryOnService } from '../services/virtualTryOnService';
 import { FULL_PRODUCT_CATALOG } from '../services/garmentCatalog';
+import { STUDIO_MODEL_LIBRARY, type StudioModelEntry } from '../services/modelCatalog';
 import { extractProductFromUrl } from '../services/productExtractor';
 import { Spinner } from '../components/ui';
 import { ClothingCategory, type TryOnJobStatus } from '../types';
@@ -137,6 +140,13 @@ export const PhotoUploadPage: React.FC = () => {
       toast.error('Failed to read image file.');
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleSelectLibraryModel = (model: StudioModelEntry) => {
+    setUploadedPhoto(model.imageUrl);
+    setFramingPreset(model.framing);
+    setError(null);
+    toast.success(`Selected studio model: ${model.name}`);
   };
 
   const handleGarmentFileUpload = (file: File) => {
@@ -319,7 +329,21 @@ export const PhotoUploadPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center rounded-2xl border border-white/[0.1] bg-black/40 p-1 backdrop-blur-xl">
+            <span className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm">
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>Photo Studio</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => navigate('live')}
+              className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white transition"
+            >
+              <Radio className="h-3.5 w-3.5 text-emerald-400" />
+              <span>Live AR (30 FPS)</span>
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => navigate('gallery')}
@@ -328,14 +352,51 @@ export const PhotoUploadPage: React.FC = () => {
             <Shirt className="h-3.5 w-3.5 text-indigo-400" />
             <span>Open Wardrobe</span>
           </button>
-          <button
-            type="button"
-            onClick={() => navigate('live')}
-            className="aura-pill hover:bg-white/10 text-slate-300 transition"
-          >
-            <Camera className="h-3.5 w-3.5 text-fuchsia-400" />
-            <span>Live AR Mirror</span>
-          </button>
+        </div>
+      </div>
+
+      {/* 3-Step Studio Pipeline Bar (01 Choose a model -> 02 Add your products -> 03 Create your try-on) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div
+          className={`rounded-2xl border p-3.5 transition backdrop-blur-xl ${
+            uploadedPhoto
+              ? 'border-emerald-500/35 bg-emerald-950/15'
+              : 'border-indigo-500/45 bg-indigo-950/20 shadow-lg shadow-indigo-950/20'
+          }`}
+        >
+          <div className="flex items-center justify-between mb-1">
+            <span className="font-mono text-[11px] font-bold text-indigo-300">01 · CHOOSE A MODEL</span>
+            {uploadedPhoto && <CheckCircle2 className="h-4 w-4 text-emerald-400" />}
+          </div>
+          <p className="text-xs text-slate-300 leading-relaxed">
+            Upload your own photo, or click a studio model from AURA&apos;s library below.
+          </p>
+        </div>
+
+        <div
+          className={`rounded-2xl border p-3.5 transition backdrop-blur-xl ${
+            selectedGarment
+              ? 'border-emerald-500/35 bg-emerald-950/15'
+              : 'border-white/[0.08] bg-[#0d0f18]/70'
+          }`}
+        >
+          <div className="flex items-center justify-between mb-1">
+            <span className="font-mono text-[11px] font-bold text-purple-300">02 · ADD YOUR PRODUCTS</span>
+            {selectedGarment && <CheckCircle2 className="h-4 w-4 text-emerald-400" />}
+          </div>
+          <p className="text-xs text-slate-300 leading-relaxed">
+            Select wardrobe apparel, paste a store product URL, or upload any garment photo.
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-white/[0.08] bg-[#0d0f18]/70 p-3.5 backdrop-blur-xl">
+          <div className="flex items-center justify-between mb-1">
+            <span className="font-mono text-[11px] font-bold text-fuchsia-300">03 · CREATE YOUR TRY-ON</span>
+            <Sparkles className="h-3.5 w-3.5 text-fuchsia-400" />
+          </div>
+          <p className="text-xs text-slate-300 leading-relaxed">
+            Generate instantly or with AI diffusion, fine-tune fit presets, and download.
+          </p>
         </div>
       </div>
 
@@ -463,6 +524,48 @@ export const PhotoUploadPage: React.FC = () => {
               </div>
             </div>
           )}
+
+          {/* 01 · AURA Studio Model Library (1-click instant model selection) */}
+          <div className="aura-panel p-5 space-y-3.5 shadow-xl">
+            <div className="flex items-center justify-between pb-2.5 border-b border-white/[0.08]">
+              <div className="flex items-center gap-2">
+                <Users className="h-4 w-4 text-indigo-400" />
+                <h3 className="font-mono text-xs uppercase tracking-wider font-bold text-slate-200">
+                  01 · Or Choose a Studio Model
+                </h3>
+              </div>
+              <span className="text-[10px] font-mono text-slate-400">
+                1-CLICK TRY-ON READY
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {STUDIO_MODEL_LIBRARY.map((model) => {
+                const isSelected = uploadedPhoto === model.imageUrl;
+                return (
+                  <button
+                    key={model.id}
+                    type="button"
+                    onClick={() => handleSelectLibraryModel(model)}
+                    className={`group relative overflow-hidden rounded-2xl border p-2 text-left transition ${
+                      isSelected
+                        ? 'border-indigo-500 bg-indigo-600/20 ring-2 ring-indigo-500/40 shadow-lg'
+                        : 'border-white/[0.08] bg-[#07080d]/80 hover:border-indigo-400/50 hover:bg-white/[0.04]'
+                    }`}
+                  >
+                    <div className="aspect-[3/4] w-full overflow-hidden rounded-xl bg-black/40 mb-2">
+                      <img
+                        src={model.imageUrl}
+                        alt={model.name}
+                        className="h-full w-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
+                      />
+                    </div>
+                    <p className="text-[11px] font-bold text-white truncate">{model.name.split('—')[0].trim()}</p>
+                    <p className="text-[10px] font-mono text-slate-400 truncate">{model.label}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         {/* Right Column: Garment Selector & Try-On Action (5 cols) */}
@@ -472,7 +575,7 @@ export const PhotoUploadPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Shirt className="h-4 w-4 text-indigo-400" />
                 <h3 className="font-mono text-xs uppercase tracking-wider font-bold text-slate-200">
-                  Target Garment
+                  02 · Add Your Product
                 </h3>
               </div>
               <span className="text-[10px] font-mono text-slate-400">
@@ -669,11 +772,11 @@ export const PhotoUploadPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Try-On Technology / Engine Selection */}
+            {/* 03 · Create Try-On / Engine Selection */}
             <div className="space-y-3 pt-3 border-t border-white/[0.08]">
               <div className="flex items-center justify-between">
                 <label className="font-mono text-[11px] uppercase tracking-wider font-semibold text-slate-300">
-                  Fitting Engine Mode:
+                  03 · Create Try-On Engine:
                 </label>
                 {backendConfig && (
                   <span
@@ -683,7 +786,7 @@ export const PhotoUploadPage: React.FC = () => {
                         : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
                     }`}
                   >
-                    {backendConfig.configured ? 'AI READY' : 'AI UNCONFIGURED'}
+                    {backendConfig.configured ? `${backendConfig.provider.toUpperCase()} READY` : 'AI UNCONFIGURED'}
                   </span>
                 )}
               </div>
@@ -721,7 +824,7 @@ export const PhotoUploadPage: React.FC = () => {
                     <span>AI Diffusion</span>
                   </div>
                   <span className="text-[10px] text-slate-400 mt-1">
-                    ✨ IDM-VTON diffusion · Photoreal drape & fabric shadows
+                    ✨ {backendConfig?.configured ? backendConfig.modelName : 'FASHN AI / IDM-VTON'} · Photoreal drape
                   </span>
                 </button>
               </div>

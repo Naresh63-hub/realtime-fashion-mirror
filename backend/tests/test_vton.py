@@ -29,7 +29,9 @@ VALID_B64_IMAGE = (
 
 def test_vton_config_unconfigured(monkeypatch):
     monkeypatch.delenv("VTON_API_KEY", raising=False)
+    monkeypatch.delenv("FASHN_API_KEY", raising=False)
     monkeypatch.delenv("VTON_API_URL", raising=False)
+    monkeypatch.delenv("VTON_PROVIDER", raising=False)
     resp = client.get("/api/tryon/config")
     assert resp.status_code == 200
     data = resp.json()
@@ -39,6 +41,8 @@ def test_vton_config_unconfigured(monkeypatch):
 
 
 def test_vton_config_configured(monkeypatch):
+    monkeypatch.delenv("FASHN_API_KEY", raising=False)
+    monkeypatch.delenv("VTON_PROVIDER", raising=False)
     monkeypatch.setenv("VTON_API_KEY", "r8_testtoken1234567890")
     resp = client.get("/api/tryon/config")
     assert resp.status_code == 200
@@ -48,10 +52,24 @@ def test_vton_config_configured(monkeypatch):
     assert "IDM-VTON" in data["model_name"]
 
 
+def test_vton_config_fashn_provider(monkeypatch):
+    monkeypatch.delenv("VTON_API_KEY", raising=False)
+    monkeypatch.setenv("FASHN_API_KEY", "fa-testfashnkey123456")
+    monkeypatch.setenv("VTON_PROVIDER", "fashn")
+    resp = client.get("/api/tryon/config")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["configured"] is True
+    assert data["provider"] == "fashn"
+    assert "FASHN AI" in data["model_name"]
+
+
 def test_vton_missing_credentials_fails_gracefully(monkeypatch):
     """When Cloud GenAI is requested without credentials, it must fail explicitly without faking results."""
     monkeypatch.delenv("VTON_API_KEY", raising=False)
+    monkeypatch.delenv("FASHN_API_KEY", raising=False)
     monkeypatch.delenv("VTON_API_URL", raising=False)
+    monkeypatch.delenv("VTON_PROVIDER", raising=False)
     set_test_inference_hook(None)
 
     resp = client.post(
@@ -301,3 +319,93 @@ def test_vton_invalid_parameters_error_code():
         assert status_resp.json()["error_code"] == "ERR_INVALID_PARAMETERS"
     finally:
         set_test_inference_hook(None)
+
+
+@pytest.mark.anyio
+async def test_fashn_inference_success_and_failure(monkeypatch):
+    """Tests FASHN AI /v1/run -> /v1/status/{id} flow with mocked HTTP transport."""
+    from backend.models import TryOnJobCreateRequest, TryOnJobResponse
+    from backend.services.vton import _run_fashn_inference
+
+    class _FakeResp:
+        def __init__(self, status_code: int, body: dict):
+            self.status_code = status_code
+            self._body = body
+            self.text = str(body)
+
+        def json(self):
+            return self._body
+
+    class _FakeClient:
+        def __init__(self, final_status: str):
+            self.final_status = final_status
+            self.posted = None
+
+        async def post(self, url, headers=None, json=None):
+            self.posted = (url, headers, json)
+            return _FakeResp(200, {"id": "fashn-pred-123", "error": None})
+
+        async def get(self, url, headers=None):
+            if self.final_status == "completed":
+                return _FakeResp(
+                    200,
+                    {"id": "fashn-pred-123", "status": "completed", "output": ["https://cdn.fashn.ai/out.png"]},
+                )
+            return _FakeResp(
+                200,
+                {"id": "fashn-pred-123", "status": "failed", "error": {"message": "Invalid garment pose"}},
+            )
+
+    monkeypatch.setattr("asyncio.sleep", lambda *_args, **_kwargs: _noop())
+
+    async def _noop():
+        return None
+
+    req = TryOnJobCreateRequest(
+        person_image="/models/male_studio.jpg",
+        garment_image="/garments/tee.png",
+        garment_name="Forest Cotton Tee",
+        category="t-shirt",
+        model_name="cloud-genai",
+    )
+    job = TryOnJobResponse(
+        job_id="vton_test_fashn",
+        status="processing",
+        progress=25,
+        created_at=time.time(),
+        updated_at=time.time(),
+        person_image_url=req.person_image,
+        garment_image_url=req.garment_image,
+        garment_name=req.garment_name,
+        category=req.category,
+        model_name="FASHN AI (tryon-v1.6)",
+        provider="fashn",
+    )
+
+    fake_ok = _FakeClient("completed")
+    await _run_fashn_inference(fake_ok, job, req, "fa-test", time.time())
+    assert job.status == "succeeded"
+    assert job.progress == 100
+    assert job.result_image_url == "https://cdn.fashn.ai/out.png"
+    assert fake_ok.posted[0] == "https://api.fashn.ai/v1/run"
+    assert fake_ok.posted[2]["model_name"] == "tryon-v1.6"
+    assert fake_ok.posted[2]["inputs"]["model_image"].startswith("data:image/jpeg;base64,")
+
+    job_fail = TryOnJobResponse(
+        job_id="vton_test_fashn_fail",
+        status="processing",
+        progress=25,
+        created_at=time.time(),
+        updated_at=time.time(),
+        person_image_url=req.person_image,
+        garment_image_url=req.garment_image,
+        garment_name=req.garment_name,
+        category=req.category,
+        model_name="FASHN AI (tryon-v1.6)",
+        provider="fashn",
+    )
+    fake_err = _FakeClient("failed")
+    await _run_fashn_inference(fake_err, job_fail, req, "fa-test", time.time())
+    assert job_fail.status == "failed"
+    assert job_fail.error_code == "ERR_DIFFUSION_FAILED"
+    assert "Invalid garment pose" in (job_fail.error or "")

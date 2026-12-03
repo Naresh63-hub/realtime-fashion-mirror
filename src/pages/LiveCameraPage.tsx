@@ -439,7 +439,22 @@ export const LiveCameraPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center rounded-2xl border border-white/[0.1] bg-black/40 p-1 backdrop-blur-xl">
+            <button
+              type="button"
+              onClick={() => navigate('photo-upload')}
+              className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white transition"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-indigo-400" />
+              <span>Photo Studio</span>
+            </button>
+            <span className="flex items-center gap-1.5 rounded-xl bg-fuchsia-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm">
+              <Radio className="h-3.5 w-3.5 text-emerald-300 animate-pulse" />
+              <span>Live AR (30 FPS)</span>
+            </span>
+          </div>
+
           <button
             type="button"
             onClick={toggleDebug}
@@ -451,15 +466,6 @@ export const LiveCameraPage: React.FC = () => {
           >
             <Sliders className="h-3.5 w-3.5" />
             <span>{debugMode ? 'Debug: ON' : 'Debug: OFF'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => navigate('photo-upload')}
-            className="aura-pill hover:bg-white/10 text-slate-300 transition"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-indigo-400" />
-            <span>Photo Fit Mode</span>
           </button>
         </div>
       </div>
@@ -489,7 +495,7 @@ export const LiveCameraPage: React.FC = () => {
         <div className="flex items-center gap-2 text-xs text-slate-400">
           <Sparkles className="h-3.5 w-3.5 text-amber-400" />
           <span>
-            Generative AI: <strong className="text-slate-200 font-semibold">IDM-VTON Diffusion</strong> via <em>AI Live Keyframe</em> or <em>Capture</em>
+            Generative AI: <strong className="text-slate-200 font-semibold">FASHN AI / IDM-VTON</strong> via <em>AI Live Keyframe</em> or <em>Capture</em>
           </span>
         </div>
       </div>

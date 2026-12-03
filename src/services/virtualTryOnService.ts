@@ -66,8 +66,10 @@ export class VirtualTryOnService {
    * Validates person and garment image inputs.
    */
   static validateInputs(personImage: string, garmentImage: string): { valid: boolean; error?: string } {
-    if (!personImage || personImage.trim().length < 20) {
-      return { valid: false, error: 'Please upload a valid personal photograph.' };
+    const trimmedPerson = personImage?.trim() || '';
+    const isRelativePerson = trimmedPerson.startsWith('/') && trimmedPerson.length >= 5;
+    if (!trimmedPerson || (!isRelativePerson && trimmedPerson.length < 20)) {
+      return { valid: false, error: 'Please upload a valid personal photograph or select a studio model.' };
     }
     if (!garmentImage || garmentImage.trim().length < 5) {
       return { valid: false, error: 'Please select a clothing item to try on.' };
@@ -183,13 +185,16 @@ export class VirtualTryOnService {
 
     if (mode === 'cloud-genai') {
       try {
-        const resolvedGarmentImage = await this.resolveGarmentPayload(request.garmentImage);
+        const [resolvedPersonImage, resolvedGarmentImage] = await Promise.all([
+          this.resolveGarmentPayload(request.personImage),
+          this.resolveGarmentPayload(request.garmentImage),
+        ]);
         const backendUrl = getBackendApiUrl();
         const resp = await fetch(`${backendUrl}/api/tryon/jobs`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            person_image: request.personImage,
+            person_image: resolvedPersonImage,
             garment_image: resolvedGarmentImage,
             garment_name: request.garmentName,
             category: request.category || 't-shirt',
