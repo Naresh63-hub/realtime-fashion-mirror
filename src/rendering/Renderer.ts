@@ -140,6 +140,7 @@ export class Renderer {
     droppedFrames?: number;
     batteryInfo?: string;
     physicsParticles?: { x: number; y: number }[];
+    garmentOpacity?: number;
   }): void {
     const { ctx, canvas } = this;
     const width = canvas.width;
@@ -160,7 +161,7 @@ export class Renderer {
 
     // 3. Garment (with occlusion punch).
     if (frame.garment && frame.warp && frame.warp.triangles.length > 0) {
-      this.drawGarment(frame.garment, frame.warp, frame.occlusion, width, height);
+      this.drawGarment(frame.garment, frame.warp, frame.occlusion, width, height, frame.garmentOpacity ?? 1);
     }
 
     // 4/5. Debug overlays.
@@ -263,7 +264,8 @@ export class Renderer {
     warp: ClothingWarp,
     occlusion: OcclusionResult | null,
     width: number,
-    height: number
+    height: number,
+    opacity = 1
   ): void {
     const g = this.garmentCtx;
     if (this.garmentLayer.width !== width || this.garmentLayer.height !== height) {
@@ -377,16 +379,21 @@ export class Renderer {
     }
 
     // Composite garment over camera.
+    const clampedAlpha = Math.max(0.1, Math.min(1, opacity));
     if (this.options.mirrored) {
       // Garment warp coordinates are already in unmirrored video space;
       // mirror the garment layer the same way the video was mirrored.
       this.ctx.save();
+      this.ctx.globalAlpha = clampedAlpha;
       this.ctx.translate(width, 0);
       this.ctx.scale(-1, 1);
       this.ctx.drawImage(this.garmentLayer, 0, 0);
       this.ctx.restore();
     } else {
+      this.ctx.save();
+      this.ctx.globalAlpha = clampedAlpha;
       this.ctx.drawImage(this.garmentLayer, 0, 0);
+      this.ctx.restore();
     }
   }
 

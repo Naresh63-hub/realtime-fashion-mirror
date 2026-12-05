@@ -7,6 +7,7 @@ import {
   ShoppingBag,
   Eye,
   Shirt,
+  ExternalLink,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useApp } from '../context/AppContext';
@@ -225,17 +226,31 @@ export const ClothingGalleryPage: React.FC = () => {
                       <span>Photo Fit</span>
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedGarment(product);
-                      navigate('product-details', { productId: product.id });
-                    }}
-                    className="flex items-center justify-center gap-1.5 w-full rounded-xl border border-white/[0.08] bg-white/[0.04] py-1.5 text-xs font-medium text-slate-300 hover:bg-white/[0.08] hover:text-white transition backdrop-blur-md"
-                  >
-                    <Eye className="h-3.5 w-3.5 text-slate-400" />
-                    <span>View Specifications →</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedGarment(product);
+                        navigate('product-details', { productId: product.id });
+                      }}
+                      className="flex-1 flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] py-1.5 text-xs font-medium text-slate-300 hover:bg-white/[0.08] hover:text-white transition backdrop-blur-md"
+                    >
+                      <Eye className="h-3.5 w-3.5 text-slate-400" />
+                      <span>View Specs →</span>
+                    </button>
+                    {product.retailerUrl && (
+                      <a
+                        href={product.retailerUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Open Original Store Page"
+                        className="flex items-center justify-center gap-1 rounded-xl border border-emerald-500/30 bg-emerald-600/10 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-600/20 transition"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>Store</span>
+                      </a>
+                    )}
+                  </div>
                 </div>
               </div>
             );

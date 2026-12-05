@@ -23,6 +23,7 @@ import {
   Cpu,
   Layers,
   Shirt,
+  ExternalLink,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useApp } from '../context/AppContext';
@@ -78,10 +79,15 @@ export const VirtualTryOnResultsPage: React.FC = () => {
   const [widthFactor, setWidthFactor] = useState(1.0); // Silhouette width (0.8 to 1.4)
   const [rotation, setRotation] = useState(0); // Degrees (-25 to +25)
   const [opacity, setOpacity] = useState(0.98);
-  const [framingPreset, setFramingPreset] = useState<'auto' | 'portrait' | 'half-body' | 'full-body'>('auto');
+  const [framingPreset, setFramingPreset] = useState<'auto' | 'portrait' | 'half-body' | 'full-body'>(
+    lastResult?.framingPreset || 'auto'
+  );
 
-  // Debounce ref to keep slider performance ultra smooth
+  // Debounce & latest result refs to prevent re-render loops
   const renderTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastResultRef = useRef(lastResult);
+  lastResultRef.current = lastResult;
+  const hasMountedRef = useRef(false);
 
   const recomputeDrape = useCallback(
     (opts: TryOnFitOptions) => {
@@ -99,10 +105,12 @@ export const VirtualTryOnResultsPage: React.FC = () => {
             opts
           );
           setCurrentResultImg(updated);
-          if (lastResult) {
+          const current = lastResultRef.current;
+          if (current) {
             setLastResult({
-              ...lastResult,
+              ...current,
               resultImageUrl: updated,
+              canvasImageUrl: updated,
             });
           }
         } catch (err) {
@@ -112,12 +120,18 @@ export const VirtualTryOnResultsPage: React.FC = () => {
         }
       }, 100);
     },
-    [personImg, garment, lastResult, setLastResult]
+    [personImg, garment, setLastResult]
   );
 
-  // Trigger re-computation on adjustment changes
+  // Trigger re-computation only when the user adjusts fit controls (or when no result image exists yet)
   useEffect(() => {
     if (!personImg) return;
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      if (lastResultRef.current?.resultImageUrl && lastResultRef.current.resultImageUrl !== personImg) {
+        return;
+      }
+    }
     recomputeDrape({
       offsetY,
       offsetX,
@@ -1069,6 +1083,18 @@ export const VirtualTryOnResultsPage: React.FC = () => {
                 <Camera className="h-4 w-4 text-indigo-400" />
                 <span>Try this Garment in Live Camera</span>
               </button>
+
+              {garment.retailerUrl && (
+                <a
+                  href={garment.retailerUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full flex items-center justify-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-600/10 py-2.5 text-xs font-bold text-emerald-300 hover:bg-emerald-600/20 transition backdrop-blur-md"
+                >
+                  <ExternalLink className="h-3.5 w-3.5 text-emerald-400" />
+                  <span>Open Original Store Page ↗</span>
+                </a>
+              )}
             </div>
           </div>
 

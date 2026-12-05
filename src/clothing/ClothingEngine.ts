@@ -24,6 +24,7 @@ import type {
   ClothingAnchorPoints,
   ClothingItem,
   ClothingWarp,
+  LiveFitAdjustments,
   MeshTriangle,
   Point,
   Pose,
@@ -368,7 +369,8 @@ export class ClothingEngine {
     pose: Pose,
     garment: ClothingItem,
     frameWidth: number,
-    frameHeight: number
+    frameHeight: number,
+    fit?: LiveFitAdjustments
   ): ClothingWarp {
     const lm = pose.landmarks;
     const ls = lm[LandmarkIndex.LEFT_SHOULDER];
@@ -393,22 +395,29 @@ export class ClothingEngine {
     const LS = px(ls);
     const RS = px(rs);
 
-    const bodyShoulderMid = midpoint(LS, RS);
-    const bodyShoulderSpan = dist(LS, RS);
+    // Always sort shoulders left-to-right in screen space (+x).
+    // On a front-facing webcam, MediaPipe's anatomical RIGHT_SHOULDER is on screen-left
+    // and LEFT_SHOULDER is on screen-right; without sorting, RS.x - LS.x < 0 flips the mesh upside down.
+    const lsIsScreenLeft = LS.x <= RS.x;
+    const screenLS = lsIsScreenLeft ? LS : RS;
+    const screenRS = lsIsScreenLeft ? RS : LS;
 
-    // Shoulder vector & orientation
-    const sDx = RS.x - LS.x;
-    const sDy = RS.y - LS.y;
+    const bodyShoulderMid = midpoint(screenLS, screenRS);
+    const bodyShoulderSpan = dist(screenLS, screenRS);
+
+    // Shoulder vector & orientation (always screen-left -> screen-right, so uX >= 0 and downY >= 0)
+    const sDx = screenRS.x - screenLS.x;
+    const sDy = screenRS.y - screenLS.y;
     const sSpan = Math.max(1, bodyShoulderSpan);
     const uX = sDx / sSpan;
     const uY = sDy / sSpan;
-    // Perpendicular unit vector pointing downward (+90 deg clockwise in screen coordinates where +y is down)
+    // Perpendicular unit vector pointing strictly downward (+y in screen coordinates)
     const downX = -uY;
     const downY = uX;
 
     // Check hips visibility (standing/full-body vs seated/bust webcam framing)
     const MIN_HIP_VISIBILITY = 0.25;
-    const hipsTracked =
+    const rawHipsVisible =
       lh &&
       rh &&
       (lh.visibility ?? 0) >= MIN_HIP_VISIBILITY &&
@@ -418,12 +427,29 @@ export class ClothingEngine {
     let RH: Point;
     let bodyHipMid: Point;
     let bodyTorsoLen: number;
+    let hipsTracked = false;
 
-    if (hipsTracked) {
-      LH = px(lh);
-      RH = px(rh);
-      bodyHipMid = midpoint(LH, RH);
-      bodyTorsoLen = Math.max(sSpan * 0.8, dist(bodyShoulderMid, bodyHipMid));
+    if (rawHipsVisible) {
+      const rawLH = px(lh);
+      const rawRH = px(rh);
+      const rawHipMid = midpoint(rawLH, rawRH);
+      // Only trust detected hips if they sit anatomically below shoulders
+      if (rawHipMid.y > bodyShoulderMid.y + sSpan * 0.25) {
+        hipsTracked = true;
+        LH = rawLH.x <= rawRH.x ? rawLH : rawRH;
+        RH = rawLH.x <= rawRH.x ? rawRH : rawLH;
+        bodyHipMid = rawHipMid;
+        bodyTorsoLen = Math.max(sSpan * 0.8, dist(bodyShoulderMid, bodyHipMid));
+      } else {
+        bodyTorsoLen = Math.max(frameHeight * 0.48, sSpan * 1.32);
+        bodyHipMid = {
+          x: bodyShoulderMid.x + downX * bodyTorsoLen,
+          y: bodyShoulderMid.y + downY * bodyTorsoLen,
+        };
+        const halfHipSpan = (sSpan * 0.82) / 2;
+        LH = { x: bodyHipMid.x - uX * halfHipSpan, y: bodyHipMid.y - uY * halfHipSpan };
+        RH = { x: bodyHipMid.x + uX * halfHipSpan, y: bodyHipMid.y + uY * halfHipSpan };
+      }
     } else {
       // Seated / bust framing (e.g. laptop webcam): hips are off-screen below the desk/frame.
       // Synthesize anatomical hips based on the biacromial shoulder span and torso axis.
@@ -444,13 +470,18 @@ export class ClothingEngine {
     }
 
     // Arm landmarks below the visibility threshold do not drive sleeves.
+    // Pair arm landmarks by screen side so garment left/right sleeves match screen sides.
     const MIN_ARM_VISIBILITY = 0.35;
     const armVisible = (i: number): boolean =>
       (lm[i]?.visibility ?? 0) >= MIN_ARM_VISIBILITY;
-    const LE = armVisible(LandmarkIndex.LEFT_ELBOW) ? px(lm[LandmarkIndex.LEFT_ELBOW]) : null;
-    const RE = armVisible(LandmarkIndex.RIGHT_ELBOW) ? px(lm[LandmarkIndex.RIGHT_ELBOW]) : null;
-    const LW = armVisible(LandmarkIndex.LEFT_WRIST) ? px(lm[LandmarkIndex.LEFT_WRIST]) : null;
-    const RW = armVisible(LandmarkIndex.RIGHT_WRIST) ? px(lm[LandmarkIndex.RIGHT_WRIST]) : null;
+    const rawLE = armVisible(LandmarkIndex.LEFT_ELBOW) ? px(lm[LandmarkIndex.LEFT_ELBOW]) : null;
+    const rawRE = armVisible(LandmarkIndex.RIGHT_ELBOW) ? px(lm[LandmarkIndex.RIGHT_ELBOW]) : null;
+    const rawLW = armVisible(LandmarkIndex.LEFT_WRIST) ? px(lm[LandmarkIndex.LEFT_WRIST]) : null;
+    const rawRW = armVisible(LandmarkIndex.RIGHT_WRIST) ? px(lm[LandmarkIndex.RIGHT_WRIST]) : null;
+    const LE = lsIsScreenLeft ? rawLE : rawRE;
+    const RE = lsIsScreenLeft ? rawRE : rawLE;
+    const LW = lsIsScreenLeft ? rawLW : rawRW;
+    const RW = lsIsScreenLeft ? rawRW : rawLW;
 
     const A = garment.anchors;
     const gShoulderMid = midpoint(A.leftShoulder, A.rightShoulder);
@@ -458,7 +489,7 @@ export class ClothingEngine {
     const gTorsoLen = Math.max(1, A.bottom.y - gShoulderMid.y);
 
     // Temporal stabilization per garment part using TrackingSmoother
-    const rawRotation = Math.atan2(RS.y - LS.y, RS.x - LS.x);
+    const rawRotation = Math.atan2(screenRS.y - screenLS.y, screenRS.x - screenLS.x);
     const smoothedPos = this.smoother.smoothPosition(bodyShoulderMid.x, bodyShoulderMid.y);
     const smoothedSpan = this.smoother.smoothScale(bodyShoulderSpan);
     const smoothedRot = this.smoother.smoothRotation(rawRotation);
@@ -466,7 +497,7 @@ export class ClothingEngine {
     const stabilizedShoulderMid = { x: smoothedPos.x, y: smoothedPos.y };
     const stabilizedShoulderSpan = smoothedSpan;
 
-    // Unit axes: body frame (screen px) — +x along shoulders, +y down torso.
+    // Unit axes: body frame (screen px) — +x along shoulders (left->right), +y down torso.
     const bAxisX = { x: Math.cos(smoothedRot), y: Math.sin(smoothedRot) };
     const bAxisY = normalize(sub(bodyHipMid, stabilizedShoulderMid));
 
@@ -475,17 +506,33 @@ export class ClothingEngine {
     // Clamp normalized shear to [-0.45, 0.45] to prevent triangular mesh collapse on lateral leans
     const clampedShearRatio = Math.max(-0.45, Math.min(0.45, hipShear / bodyTorsoLen));
 
-    // 3D perspective foreshortening derived from MediaPipe landmark depth
-    const hipZ = ((ls.z ?? 0) + (rs.z ?? 0)) / 2;
-    const lz = hipsTracked ? (lh.z ?? 0) : hipZ;
-    const rz = hipsTracked ? (rh.z ?? 0) : hipZ;
-    const tDepth = torsoDepth(ls.z ?? 0, rs.z ?? 0, lz, rz);
+    // 3D perspective foreshortening derived from MediaPipe landmark depth (sorted to screen left/right)
+    const screenLSZ = lsIsScreenLeft ? (ls.z ?? 0) : (rs.z ?? 0);
+    const screenRSZ = lsIsScreenLeft ? (rs.z ?? 0) : (ls.z ?? 0);
+    const hipZ = (screenLSZ + screenRSZ) / 2;
+    const rawLHZ = lh?.z ?? 0;
+    const rawRHZ = rh?.z ?? 0;
+    const lz = hipsTracked ? (lsIsScreenLeft ? rawLHZ : rawRHZ) : hipZ;
+    const rz = hipsTracked ? (lsIsScreenLeft ? rawRHZ : rawLHZ) : hipZ;
+    const tDepth = torsoDepth(screenLSZ, screenRSZ, lz, rz);
     const apply3D = shouldApplyPerspective(true, tDepth.spread, 0.03);
+
+    // Collar rise above detected shoulder line so necklines / mandarin collars aren't clipped
+    const collarMarginV = Math.min(0.11, (gShoulderMid.y * 0.65) / gTorsoLen);
+
+    // Real-time interactive fit & size adjustments
+    const fitScale = Math.max(0.5, Math.min(1.8, fit?.scale ?? 1.0));
+    const fitWidth = Math.max(0.65, Math.min(1.5, fit?.widthFactor ?? 1.0));
+    const fitOffsetX = fit?.offsetX ?? 0;
+    const fitOffsetY = fit?.offsetY ?? 0;
+    const anchorOrigin: Point = {
+      x: stabilizedShoulderMid.x + fitOffsetX,
+      y: stabilizedShoulderMid.y + fitOffsetY,
+    };
 
     /**
      * Re-project a garment anchor-space point onto the body.
-     * (u, v): u ∈ [0,1] across shoulder anchors (may extend beyond for
-     * sleeves), v ∈ [0,1] shoulder-line → hem (may extend for kurti).
+     * (u, v): u ∈ [0,1] across shoulder anchors, v ∈ [-collarMarginV, 1] collar -> hem.
      */
     const project = (u: number, v: number): Point => {
       // Garment-local offsets in units of shoulder span / torso length.
@@ -495,27 +542,27 @@ export class ClothingEngine {
       // 3D perspective scaling across torso rotation
       let pFactor = 1.0;
       if (apply3D) {
-        const localZ = depthAt(ls.z ?? 0, rs.z ?? 0, lz, rz, u, v);
+        const localZ = depthAt(screenLSZ, screenRSZ, lz, rz, u, Math.max(0, v));
         pFactor = perspectiveFactor(localZ, tDepth.meanZ, 0.28);
       }
 
       // Body-space offsets (screen px, in torso frame).
-      const bx = uLocal * stabilizedShoulderSpan * 1.15 * pFactor; // slight shoulder flare + 3D depth
-      const by = vLocal * bodyTorsoLen * 1.05; // hem reaches just past hips
+      const bx = uLocal * stabilizedShoulderSpan * 1.15 * fitScale * fitWidth * pFactor;
+      const by = vLocal * bodyTorsoLen * 1.05 * fitScale;
 
       // Shear grows with vertical distance below the shoulders (bend).
-      const shear = clampedShearRatio * by * 0.6;
+      const shear = clampedShearRatio * Math.max(0, by) * 0.6;
 
       return {
-        x: stabilizedShoulderMid.x + bAxisX.x * (bx + shear) + bAxisY.x * by,
-        y: stabilizedShoulderMid.y + bAxisX.y * (bx + shear) + bAxisY.y * by,
+        x: anchorOrigin.x + bAxisX.x * (bx + shear) + bAxisY.x * by,
+        y: anchorOrigin.y + bAxisX.y * (bx + shear) + bAxisY.y * by,
       };
     };
 
     // Garment-space source point for the same (u, v) — texture pixels.
     const garmentPoint = (u: number, v: number): Point => ({
       x: A.leftShoulder.x + (A.rightShoulder.x - A.leftShoulder.x) * u,
-      y: gShoulderMid.y + gTorsoLen * v,
+      y: Math.max(0, gShoulderMid.y + gTorsoLen * v),
     });
 
     const cols = APP_CONFIG.CLOTHING.MESH_COLS;
@@ -529,9 +576,9 @@ export class ClothingEngine {
     for (let r = 0; r <= rows; r++) {
       const tRow: Point[] = [];
       const sRow: Point[] = [];
+      const v = -collarMarginV + (1 + collarMarginV) * (r / rows);
       for (let c = 0; c <= cols; c++) {
         const u = c / cols;
-        const v = r / rows;
         tRow.push(project(u, v));
         sRow.push(garmentPoint(u, v));
       }
@@ -556,19 +603,19 @@ export class ClothingEngine {
     }
 
     // Sleeves: one mesh per side with visible elbow bend.
-    const halfSpan = stabilizedShoulderSpan / 2;
+    const halfSpan = (stabilizedShoulderSpan * fitScale * fitWidth) / 2;
     const stabLS: Point = {
-      x: stabilizedShoulderMid.x - bAxisX.x * halfSpan,
-      y: stabilizedShoulderMid.y - bAxisX.y * halfSpan,
+      x: anchorOrigin.x - bAxisX.x * halfSpan,
+      y: anchorOrigin.y - bAxisX.y * halfSpan,
     };
     const stabRS: Point = {
-      x: stabilizedShoulderMid.x + bAxisX.x * halfSpan,
-      y: stabilizedShoulderMid.y + bAxisX.y * halfSpan,
+      x: anchorOrigin.x + bAxisX.x * halfSpan,
+      y: anchorOrigin.y + bAxisX.y * halfSpan,
     };
 
     for (const side of ['left', 'right'] as const) {
       const sleeveTriangles = this.buildSleeveTriangles(
-        A, side, stabLS, stabRS, LE, RE, LW, RW, stabilizedShoulderSpan, gShoulderSpan, stabilizedShoulderMid
+        A, side, stabLS, stabRS, LE, RE, LW, RW, stabilizedShoulderSpan * fitScale, gShoulderSpan, anchorOrigin
       );
       triangles.push(...sleeveTriangles);
     }
@@ -576,8 +623,8 @@ export class ClothingEngine {
     return {
       triangles,
       center: {
-        x: stabilizedShoulderMid.x + bAxisY.x * (bodyTorsoLen * 0.45),
-        y: stabilizedShoulderMid.y + bAxisY.y * (bodyTorsoLen * 0.45),
+        x: anchorOrigin.x + bAxisY.x * (bodyTorsoLen * 0.45 * fitScale),
+        y: anchorOrigin.y + bAxisY.y * (bodyTorsoLen * 0.45 * fitScale),
       },
     };
   }

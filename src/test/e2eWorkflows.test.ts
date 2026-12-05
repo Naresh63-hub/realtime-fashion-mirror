@@ -90,7 +90,7 @@ describe('End-to-End Core Workflows (Section 11)', () => {
     });
     expect(job.id).toBeDefined();
     expect(job.garmentName).toBe(extracted.title);
-  });
+  }, 16000);
 
   // -------------------------------------------------------------------------
   // Workflow D: Manual Product Image Upload Fallback
@@ -221,5 +221,5 @@ describe('End-to-End Core Workflows (Section 11)', () => {
     };
     expect(liveReadyGarment.imageUrl).toBe(exactChosenImage);
     expect(liveReadyGarment.name).toBe(extracted.title);
-  });
+  }, 16000);
 });

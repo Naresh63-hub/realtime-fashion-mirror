@@ -15,9 +15,15 @@ import { useApp } from '../context/AppContext';
 import { getProductById, FULL_PRODUCT_CATALOG } from '../services/garmentCatalog';
 
 export const ProductDetailsPage: React.FC = () => {
-  const { params, navigate, setSelectedGarment, favoriteIds, toggleFavorite } = useApp();
+  const { params, navigate, selectedGarment, setSelectedGarment, favoriteIds, toggleFavorite } = useApp();
 
-  const product = getProductById(params.productId || '') || FULL_PRODUCT_CATALOG[0];
+  const product =
+    (params.productId ? getProductById(params.productId) : undefined) ||
+    (selectedGarment && (!params.productId || selectedGarment.id === params.productId)
+      ? selectedGarment
+      : undefined) ||
+    selectedGarment ||
+    FULL_PRODUCT_CATALOG[0];
   const [selectedColorIndex, setSelectedColorIndex] = useState(0);
   const [selectedSize, setSelectedSize] = useState('M');
   const [activeImageIndex, setActiveImageIndex] = useState(0);

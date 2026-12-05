@@ -513,120 +513,12 @@ export class VirtualTryOnService {
             // 2. Perform anatomical body landmark analysis
             const analysis = await ImagePoseService.analyzeImage(personImg);
 
-            // Garment aspect ratio (height / width)
-            const garmentRatio =
-              (garmentImg.naturalHeight || 700) / (garmentImg.naturalWidth || 600);
-
-            // Garment silhouette metrics:
-            // 1. garmentShoulderRatio: outer shoulder seam distance relative to full image width
-            // 2. garmentShoulderYFraction: vertical offset from image top to shoulder seam
-            let garmentShoulderRatio = 0.40;
-            let garmentShoulderYFraction = 0.072;
-
-            if (category === CC.KURTI || category === CC.DRESS) {
-              garmentShoulderRatio = 0.42;
-              garmentShoulderYFraction = 0.060;
-            } else if (category === CC.JACKET) {
-              garmentShoulderRatio = 0.42;
-              garmentShoulderYFraction = 0.078;
-            } else if (category === CC.TOP) {
-              garmentShoulderRatio = 0.40;
-              garmentShoulderYFraction = 0.070;
-            } else if (category === CC.SHIRT) {
-              garmentShoulderRatio = 0.39;
-              garmentShoulderYFraction = 0.072;
-            } else if (category === CC.T_SHIRT) {
-              garmentShoulderRatio = 0.37;
-              garmentShoulderYFraction = 0.080;
-            }
-
-            // Calculate base dimensions:
-            // Match the garment's outer shoulder seam distance to the user's detected shoulder distance
-            // with 5% ease for a natural, tailored drape across the chest and shoulders.
-            let baseWidth = (analysis.shoulderDistance * canvas.width) / garmentShoulderRatio * 1.05;
-
-            // Apply category sizing adjustments
-            if (category === CC.KURTI || category === CC.DRESS) {
-              baseWidth *= 1.02;
-            } else if (category === CC.JACKET) {
-              baseWidth *= 1.04;
-            } else if (category === CC.TOP) {
-              baseWidth *= 0.98;
-            }
-
-            let baseHeight = baseWidth * garmentRatio;
-
-            // Anatomical shoulder anchor:
-            // The garment's shoulder seam aligns with the user's detected shoulder line.
-            let baseX = analysis.shoulderMidX * canvas.width - baseWidth / 2;
-            let baseY = analysis.shoulderMidY * canvas.height - garmentShoulderYFraction * baseHeight;
-            let baseAngle = analysis.rotationDeg;
-
-            // Face and chin protection guard:
-            // Guarantee that under any photo crop or framing, the garment collar never creeps
-            // onto the chin, jaw, or mouth.
-            if (analysis.landmarks) {
-              const nose = analysis.landmarks[LandmarkIndex.NOSE];
-              const mouthL = analysis.landmarks[LandmarkIndex.MOUTH_LEFT];
-              const mouthR = analysis.landmarks[LandmarkIndex.MOUTH_RIGHT];
-              const mouthY = (mouthL && mouthR ? (mouthL.y + mouthR.y) / 2 : (nose?.y ?? 0.2) + 0.08) * canvas.height;
-              const noseY = (nose?.y ?? (mouthY / canvas.height - 0.08)) * canvas.height;
-              const chinMinY = mouthY + (mouthY - noseY) * 0.55;
-
-              // Ensure the visible top of the collar is strictly below the chin (at least chin + 10px)
-              const visibleTopY = baseY + (garmentShoulderYFraction * 0.45) * baseHeight;
-              if (visibleTopY < chinMinY + 10) {
-                baseY = chinMinY + 10 - (garmentShoulderYFraction * 0.45) * baseHeight;
-              }
-            }
-
-            // Heuristic framing presets when landmarks are not available (fallback)
-            const preset = fitOptions?.framingPreset ?? 'auto';
-            if (!analysis.hasPose) {
-              if (preset === 'portrait') {
-                baseWidth = canvas.width * 1.45;
-                baseHeight = baseWidth * garmentRatio;
-                baseX = canvas.width * 0.5 - baseWidth / 2;
-                baseY = canvas.height * 0.58 - garmentShoulderYFraction * baseHeight;
-              } else if (preset === 'full-body') {
-                baseWidth = canvas.width * 0.75;
-                baseHeight = baseWidth * garmentRatio;
-                baseX = canvas.width * 0.5 - baseWidth / 2;
-                baseY = canvas.height * 0.28 - garmentShoulderYFraction * baseHeight;
-              } else {
-                baseWidth = canvas.width * 1.05;
-                baseHeight = baseWidth * garmentRatio;
-                baseX = canvas.width * 0.5 - baseWidth / 2;
-                baseY = canvas.height * 0.42 - garmentShoulderYFraction * baseHeight;
-              }
-            }
-
-            // 3. Apply user fit adjustments (from the interactive fitting studio)
-            const scale = fitOptions?.scale ?? 1.0;
-            const widthFactor = fitOptions?.widthFactor ?? 1.0;
-            const offsetX = fitOptions?.offsetX ?? 0;
-            const offsetY = fitOptions?.offsetY ?? 0;
-            const rotation = baseAngle + (fitOptions?.rotation ?? 0);
-            const opacity = fitOptions?.opacity ?? 0.98;
-
-            const targetWidth = baseWidth * scale * widthFactor;
-            const targetHeight = baseHeight * scale;
-            const targetX = baseX + offsetX + (baseWidth - targetWidth) / 2;
-            const targetY = baseY + offsetY;
-
-            // 4. Realistic compositing with rotation & shadow
-            ctx.save();
-            const cx = targetX + targetWidth / 2;
-            const cy = targetY + targetHeight / 2;
-
-            if (Math.abs(rotation) > 0.05) {
-              ctx.translate(cx, cy);
-              ctx.rotate((rotation * Math.PI) / 180);
-              ctx.translate(-cx, -cy);
-            }
-
-            // Automatic background removal for real store photos (strips white/light backdrops)
+            // 3. Process garment image offscreen (remove white/studio backdrop + measure exact silhouette)
             let garmentSource: CanvasImageSource = garmentImg;
+            let firstRowFrac = 0.072;
+            let shoulderRowFrac = category === CC.T_SHIRT || category === CC.TOP || category === CC.DRESS ? 0.140 : 0.155;
+            let garmentShoulderRatio = category === CC.TOP ? 0.44 : category === CC.JACKET ? 0.48 : 0.54;
+
             try {
               const offCanvas = document.createElement('canvas');
               offCanvas.width = garmentImg.naturalWidth || 600;
@@ -640,9 +532,130 @@ export class VirtualTryOnService {
                   offCtx.putImageData(imgData, 0, 0);
                   garmentSource = offCanvas;
                 }
+
+                // Measure real opaque silhouette bounds for exact shoulder/collar anchoring
+                const { data, width: gw, height: gh } = imgData;
+                let firstOpaqueY = -1;
+                let lastOpaqueY = -1;
+                for (let y = 0; y < gh; y++) {
+                  for (let x = 0; x < gw; x++) {
+                    if (data[(y * gw + x) * 4 + 3] > 128) {
+                      if (firstOpaqueY === -1) firstOpaqueY = y;
+                      lastOpaqueY = y;
+                      break;
+                    }
+                  }
+                }
+
+                if (firstOpaqueY !== -1 && lastOpaqueY > firstOpaqueY + 10) {
+                  const spanH = lastOpaqueY - firstOpaqueY;
+                  firstRowFrac = firstOpaqueY / gh;
+                  const collarRiseFrac =
+                    category === CC.T_SHIRT || category === CC.TOP || category === CC.DRESS ? 0.115 : 0.135;
+                  shoulderRowFrac = (firstOpaqueY + spanH * collarRiseFrac) / gh;
+
+                  // Measure shoulder-seam width (~10% below collar top) before arms/sleeves flare
+                  const measureY = Math.min(lastOpaqueY, Math.round(firstOpaqueY + spanH * 0.10));
+                  let leftEdge = -1;
+                  let rightEdge = -1;
+                  for (let x = 0; x < gw; x++) {
+                    if (data[(measureY * gw + x) * 4 + 3] > 128) {
+                      if (leftEdge === -1) leftEdge = x;
+                      rightEdge = x;
+                    }
+                  }
+                  if (leftEdge !== -1 && rightEdge > leftEdge) {
+                    const measuredRatio = (rightEdge - leftEdge) / gw;
+                    // Clamp so wide horizontal short-sleeve flares don't underscale the torso
+                    garmentShoulderRatio = Math.max(0.42, Math.min(0.54, measuredRatio));
+                  }
+                }
               }
             } catch {
               // Fall back to direct image if canvas tainted
+            }
+
+            // Garment aspect ratio (height / width)
+            const garmentRatio =
+              (garmentImg.naturalHeight || 700) / (garmentImg.naturalWidth || 600);
+
+            // Match detected acromion shoulder span to garment shoulder span (+18% fabric ease over deltoids)
+            let baseWidth = ((analysis.shoulderDistance * canvas.width) / garmentShoulderRatio) * 1.18;
+
+            if (category === CC.KURTI || category === CC.DRESS) {
+              baseWidth *= 1.02;
+            } else if (category === CC.JACKET) {
+              baseWidth *= 1.05;
+            } else if (category === CC.TOP) {
+              baseWidth *= 0.98;
+            }
+
+            let baseHeight = baseWidth * garmentRatio;
+
+            // Anatomical shoulder anchor: garment shoulder seam sits squarely on detected shoulderMidY,
+            // allowing the collar above shoulderRowFrac to naturally rise to the neck/clavicle.
+            let baseX = analysis.shoulderMidX * canvas.width - baseWidth / 2;
+            let baseY = analysis.shoulderMidY * canvas.height - shoulderRowFrac * baseHeight;
+            let baseAngle = analysis.rotationDeg;
+
+            // Face and chin protection guard: collar top strictly below chin
+            if (analysis.landmarks) {
+              const nose = analysis.landmarks[LandmarkIndex.NOSE];
+              const mouthL = analysis.landmarks[LandmarkIndex.MOUTH_LEFT];
+              const mouthR = analysis.landmarks[LandmarkIndex.MOUTH_RIGHT];
+              const mouthY = (mouthL && mouthR ? (mouthL.y + mouthR.y) / 2 : (nose?.y ?? 0.2) + 0.08) * canvas.height;
+              const noseY = (nose?.y ?? (mouthY / canvas.height - 0.08)) * canvas.height;
+              const chinMinY = mouthY + (mouthY - noseY) * 0.52;
+
+              const collarTopY = baseY + firstRowFrac * baseHeight;
+              if (collarTopY < chinMinY + 6) {
+                baseY = chinMinY + 6 - firstRowFrac * baseHeight;
+              }
+            }
+
+            // Heuristic framing presets when landmarks are not available (fallback)
+            const preset = fitOptions?.framingPreset ?? 'auto';
+            if (!analysis.hasPose) {
+              if (preset === 'portrait') {
+                baseWidth = canvas.width * 1.15;
+                baseHeight = baseWidth * garmentRatio;
+                baseX = canvas.width * 0.5 - baseWidth / 2;
+                baseY = canvas.height * 0.45 - shoulderRowFrac * baseHeight;
+              } else if (preset === 'full-body') {
+                baseWidth = canvas.width * 0.56;
+                baseHeight = baseWidth * garmentRatio;
+                baseX = canvas.width * 0.5 - baseWidth / 2;
+                baseY = canvas.height * 0.215 - shoulderRowFrac * baseHeight;
+              } else {
+                baseWidth = canvas.width * 0.72;
+                baseHeight = baseWidth * garmentRatio;
+                baseX = canvas.width * 0.5 - baseWidth / 2;
+                baseY = canvas.height * 0.25 - shoulderRowFrac * baseHeight;
+              }
+            }
+
+            // 4. Apply user fit adjustments (from the interactive fitting studio)
+            const scale = fitOptions?.scale ?? 1.0;
+            const widthFactor = fitOptions?.widthFactor ?? 1.0;
+            const offsetX = fitOptions?.offsetX ?? 0;
+            const offsetY = fitOptions?.offsetY ?? 0;
+            const rotation = baseAngle + (fitOptions?.rotation ?? 0);
+            const opacity = fitOptions?.opacity ?? 0.98;
+
+            const targetWidth = baseWidth * scale * widthFactor;
+            const targetHeight = baseHeight * scale;
+            const targetX = baseX + offsetX + (baseWidth - targetWidth) / 2;
+            const targetY = baseY + offsetY;
+
+            // 5. Realistic compositing with rotation & shadow
+            ctx.save();
+            const cx = targetX + targetWidth / 2;
+            const cy = targetY + targetHeight / 2;
+
+            if (Math.abs(rotation) > 0.05) {
+              ctx.translate(cx, cy);
+              ctx.rotate((rotation * Math.PI) / 180);
+              ctx.translate(-cx, -cy);
             }
 
             // Soft body drop shadow for natural depth

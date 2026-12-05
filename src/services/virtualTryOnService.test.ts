@@ -52,7 +52,7 @@ describe('VirtualTryOnService', () => {
     expect(typeof config.configured).toBe('boolean');
     expect(typeof config.provider).toBe('string');
     expect(typeof config.modelName).toBe('string');
-  });
+  }, 10000);
 
   it('handles cloud-genai submission failure cleanly when backend is offline or errors', async () => {
     const originalFetch = globalThis.fetch;

@@ -18,6 +18,8 @@ import {
   Zap,
   Sun,
   User,
+  SlidersHorizontal,
+  RotateCcw,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useVirtualTryOn } from '../hooks/useVirtualTryOn';
@@ -30,7 +32,15 @@ import { useApp } from '../context/AppContext';
 import { StorageService } from '../services/storageService';
 import { VirtualTryOnService } from '../services/virtualTryOnService';
 import { FULL_PRODUCT_CATALOG } from '../services/garmentCatalog';
-import { ClothingCategory, type TryOnJobStatus } from '../types';
+import { ClothingCategory, type LiveFitAdjustments, type TryOnJobStatus } from '../types';
+
+const DEFAULT_LIVE_FIT: LiveFitAdjustments = {
+  scale: 1.0,
+  widthFactor: 1.0,
+  offsetX: 0,
+  offsetY: 0,
+  opacity: 0.98,
+};
 
 export const LiveCameraPage: React.FC = () => {
   const { t } = useTranslation();
@@ -45,6 +55,8 @@ export const LiveCameraPage: React.FC = () => {
   const [capturedClean, setCapturedClean] = useState<string | null>(null);
   const [studioLight, setStudioLight] = useState(false);
   const [showFramingGuide, setShowFramingGuide] = useState(true);
+  const [showFitPanel, setShowFitPanel] = useState(true);
+  const [liveFit, setLiveFitState] = useState<LiveFitAdjustments>(DEFAULT_LIVE_FIT);
 
   const {
     engineReady,
@@ -67,9 +79,15 @@ export const LiveCameraPage: React.FC = () => {
     toggleDebug,
     captureScreenshot,
     captureCleanFrame,
+    setLiveFit,
     setError,
     setMaskVisible,
   } = useVirtualTryOn(canvasRef);
+
+  // Sync interactive fit sliders immediately to the 60 FPS frame-loop ref
+  useEffect(() => {
+    setLiveFit(liveFit);
+  }, [liveFit, setLiveFit]);
 
   // Sync selected garment from global app context if present
   useEffect(() => {
@@ -720,6 +738,21 @@ export const LiveCameraPage: React.FC = () => {
                   <span>{showFramingGuide ? 'Guide: ON' : 'Guide: OFF'}</span>
                 </button>
 
+                {/* Live Fit & Size Controls Toggle */}
+                <button
+                  type="button"
+                  onClick={() => setShowFitPanel((v) => !v)}
+                  className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition backdrop-blur-md shadow-md ${
+                    showFitPanel
+                      ? 'border-fuchsia-500/50 bg-fuchsia-500/20 text-fuchsia-300 shadow-fuchsia-950/40'
+                      : 'border-white/[0.1] bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
+                  }`}
+                  title="Toggle real-time Live AR Fit & Size sliders"
+                >
+                  <SlidersHorizontal className={`h-3.5 w-3.5 ${showFitPanel ? 'text-fuchsia-300' : 'text-slate-400'}`} />
+                  <span>{showFitPanel ? 'Fit Sliders: ON' : 'Fit Sliders: OFF'}</span>
+                </button>
+
                 {/* AI Live Keyframe Toggle Switch */}
                 <button
                   type="button"
@@ -992,14 +1025,219 @@ export const LiveCameraPage: React.FC = () => {
           )}
         </section>
 
-        {/* Clothing panel */}
-        <GarmentPanel
-          currentGarmentId={garment?.id ?? null}
-          disabled={!engineReady}
-          onSelect={handleGarmentSelect}
-          onUpload={handleGarmentUpload}
-          onRemove={handleGarmentRemove}
-        />
+        {/* Right Sidebar: Clothing Catalog & Live AR Fit Studio */}
+        <div className="flex flex-col gap-5">
+          <GarmentPanel
+            currentGarmentId={garment?.id ?? null}
+            disabled={!engineReady}
+            onSelect={handleGarmentSelect}
+            onUpload={handleGarmentUpload}
+            onRemove={handleGarmentRemove}
+          />
+
+          {showFitPanel && (
+            <section
+              aria-label="Live AR Fit and Size Controls"
+              className="aura-panel p-5 flex flex-col gap-4 shadow-2xl relative"
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
+                <div className="flex items-center gap-2">
+                  <SlidersHorizontal className="h-4 w-4 text-fuchsia-400" />
+                  <h2 className="font-mono text-xs uppercase tracking-wider font-bold text-slate-200">
+                    Live Fit &amp; Size
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLiveFitState(DEFAULT_LIVE_FIT);
+                    toast.info('Reset Live AR fit to anatomical defaults.');
+                  }}
+                  className="flex items-center gap-1 text-[11px] font-mono text-slate-400 hover:text-white transition"
+                  title="Reset fit adjustments"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span>Reset</span>
+                </button>
+              </div>
+
+              {/* 1-Tap Fit Presets */}
+              <div className="space-y-1.5">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                  Silhouette Preset
+                </span>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { label: 'Slim Fit', sub: '92%', scale: 0.96, widthFactor: 0.92, offsetY: 0 },
+                    { label: 'Regular', sub: '100%', scale: 1.0, widthFactor: 1.0, offsetY: 0 },
+                    { label: 'Oversized', sub: '115%', scale: 1.12, widthFactor: 1.15, offsetY: 6 },
+                  ].map((p) => {
+                    const active =
+                      Math.abs(liveFit.widthFactor - p.widthFactor) < 0.03 &&
+                      Math.abs(liveFit.scale - p.scale) < 0.03;
+                    return (
+                      <button
+                        key={p.label}
+                        type="button"
+                        onClick={() => {
+                          setLiveFitState((prev) => ({
+                            ...prev,
+                            scale: p.scale,
+                            widthFactor: p.widthFactor,
+                            offsetY: p.offsetY,
+                          }));
+                          toast.info(`Applied ${p.label} (${p.sub})`);
+                        }}
+                        className={`rounded-xl border px-2.5 py-2 text-center transition ${
+                          active
+                            ? 'border-fuchsia-500 bg-fuchsia-600/20 text-white shadow-sm'
+                            : 'border-white/[0.08] bg-white/[0.03] text-slate-300 hover:bg-white/[0.07]'
+                        }`}
+                      >
+                        <span className="block text-xs font-bold">{p.label}</span>
+                        <span className="block text-[10px] font-mono text-slate-400">{p.sub}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Quick Size Tags (XS..XXL) */}
+              <div className="space-y-1.5">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                  Quick Size
+                </span>
+                <div className="grid grid-cols-6 gap-1.5">
+                  {[
+                    { label: 'XS', val: 0.86 },
+                    { label: 'S', val: 0.93 },
+                    { label: 'M', val: 1.0 },
+                    { label: 'L', val: 1.08 },
+                    { label: 'XL', val: 1.16 },
+                    { label: 'XXL', val: 1.25 },
+                  ].map((sz) => (
+                    <button
+                      key={sz.label}
+                      type="button"
+                      onClick={() =>
+                        setLiveFitState((prev) => ({ ...prev, scale: sz.val }))
+                      }
+                      className={`py-1.5 text-[10px] font-mono font-bold rounded-lg transition border ${
+                        Math.abs(liveFit.scale - sz.val) < 0.035
+                          ? 'border-indigo-500 bg-indigo-600 text-white shadow-sm'
+                          : 'border-white/[0.08] bg-white/[0.03] text-slate-400 hover:text-white hover:bg-white/[0.07]'
+                      }`}
+                    >
+                      {sz.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Precision Live Sliders */}
+              <div className="space-y-3 pt-1">
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-slate-300 font-semibold">Overall Scale</span>
+                    <span className="font-mono text-indigo-300">{Math.round(liveFit.scale * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0.7"
+                    max="1.45"
+                    step="0.02"
+                    value={liveFit.scale}
+                    aria-label="Live AR garment scale"
+                    onChange={(e) =>
+                      setLiveFitState((prev) => ({ ...prev, scale: Number(e.target.value) }))
+                    }
+                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-indigo-500"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-slate-300 font-semibold">Chest &amp; Shoulder Width</span>
+                    <span className="font-mono text-indigo-300">{Math.round(liveFit.widthFactor * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0.8"
+                    max="1.35"
+                    step="0.02"
+                    value={liveFit.widthFactor}
+                    aria-label="Live AR chest width"
+                    onChange={(e) =>
+                      setLiveFitState((prev) => ({ ...prev, widthFactor: Number(e.target.value) }))
+                    }
+                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-indigo-500"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-slate-300 font-semibold">Vertical Position (Up / Down)</span>
+                    <span className="font-mono text-indigo-300">
+                      {liveFit.offsetY > 0 ? `+${liveFit.offsetY}px` : `${liveFit.offsetY}px`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min="-120"
+                    max="120"
+                    step="4"
+                    value={liveFit.offsetY}
+                    aria-label="Live AR vertical offset"
+                    onChange={(e) =>
+                      setLiveFitState((prev) => ({ ...prev, offsetY: Number(e.target.value) }))
+                    }
+                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-fuchsia-500"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-slate-300 font-semibold">Horizontal Shift (Left / Right)</span>
+                    <span className="font-mono text-indigo-300">
+                      {liveFit.offsetX > 0 ? `+${liveFit.offsetX}px` : `${liveFit.offsetX}px`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min="-100"
+                    max="100"
+                    step="4"
+                    value={liveFit.offsetX}
+                    aria-label="Live AR horizontal offset"
+                    onChange={(e) =>
+                      setLiveFitState((prev) => ({ ...prev, offsetX: Number(e.target.value) }))
+                    }
+                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-fuchsia-500"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-slate-300 font-semibold">Fabric Opacity</span>
+                    <span className="font-mono text-indigo-300">{Math.round(liveFit.opacity * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0.5"
+                    max="1.0"
+                    step="0.02"
+                    value={liveFit.opacity}
+                    aria-label="Live AR fabric opacity"
+                    onChange={(e) =>
+                      setLiveFitState((prev) => ({ ...prev, opacity: Number(e.target.value) }))
+                    }
+                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
+                  />
+                </div>
+              </div>
+            </section>
+          )}
+        </div>
       </div>
 
       {/* Capture preview modal */}

@@ -218,7 +218,7 @@ async def extract_product_from_url(url: str) -> UrlExtractResponse:
 
     html_content = ""
     try:
-        async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=4.5, follow_redirects=False) as client:
             current_target = safe_url
             for _ in range(4):  # Up to 3 redirects
                 validate_url_ssrf_safe(current_target)

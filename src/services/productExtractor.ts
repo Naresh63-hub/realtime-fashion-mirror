@@ -13,12 +13,12 @@ import { StorageService } from './storageService';
 import { APP_CONFIG } from '../config';
 
 export const SUPPORTED_RETAILERS = [
-  { name: 'Amazon', domain: 'amazon', example: 'https://www.amazon.in/dp/B08XYZ1234' },
-  { name: 'Myntra', domain: 'myntra', example: 'https://www.myntra.com/shirts/roadster-shirt/12345/buy' },
-  { name: 'AJIO', domain: 'ajio', example: 'https://www.ajio.com/avaasa-kurti/p/461234567_navy' },
-  { name: 'Zara', domain: 'zara', example: 'https://www.zara.com/in/en/biker-jacket-p01234567.html' },
-  { name: 'Uniqlo', domain: 'uniqlo', example: 'https://www.uniqlo.com/in/en/products/E456789' },
-  { name: 'Shopify / Independent Stores', domain: 'myshopify', example: 'https://brand.myshopify.com/products/linen-tee' },
+  { name: 'Amazon', domain: 'amazon', example: 'https://www.amazon.in/DEELMO-Cotton-Mandarin-Collar-Regular/dp/B0CNM4VGHP' },
+  { name: 'Myntra', domain: 'myntra', example: 'https://www.myntra.com/indigo-denim-shirt' },
+  { name: 'AJIO', domain: 'ajio', example: 'https://www.ajio.com/search/?text=avaasa%20kurti' },
+  { name: 'Zara', domain: 'zara', example: 'https://www.zara.com/in/en/search?searchTerm=biker+jacket' },
+  { name: 'Uniqlo', domain: 'uniqlo', example: 'https://www.uniqlo.com/in/en/search/?q=crew+neck+t-shirt' },
+  { name: 'Shopify / Independent Stores', domain: 'myshopify', example: 'https://www.amazon.in/s?k=cotton+linen+shirt' },
 ];
 
 export function getBackendApiUrl(): string {

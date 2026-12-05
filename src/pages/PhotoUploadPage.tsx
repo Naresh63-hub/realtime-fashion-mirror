@@ -286,6 +286,7 @@ export const PhotoUploadPage: React.FC = () => {
             result.aiImageUrl = result.resultImageUrl;
           }
         }
+        result.framingPreset = framingPreset;
 
         setLastResult(result);
         toast.success('Virtual Try-On generated successfully!', { id: 'vton-proc' });

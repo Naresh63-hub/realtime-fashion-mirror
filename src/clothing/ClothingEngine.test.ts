@@ -280,4 +280,67 @@ describe('ClothingEngine.calculateWarp', () => {
     // After reset, center should immediately snap to new position without dragging across screen
     expect(warpB.center.x).toBeCloseTo(0.8 * FRAME_W, 0);
   });
+
+  it('never renders upside down on front-facing webcam pose (RIGHT_SHOULDER left of LEFT_SHOULDER, no hips)', () => {
+    engine.resetSmoother();
+    const webcamPose: Pose = {
+      landmarks: Array.from({ length: 33 }, () => landmark(0.5, 0.5, 0, 0.1)),
+      timestamp: 0,
+      confidence: 0.95,
+      isCoasted: false,
+    };
+    // Real MediaPipe facing-camera layout: subject's right shoulder is on screen-left (x=0.35),
+    // subject's left shoulder is on screen-right (x=0.65), and hips are off-screen below.
+    webcamPose.landmarks[LandmarkIndex.NOSE] = landmark(0.5, 0.25, 0, 0.95);
+    webcamPose.landmarks[LandmarkIndex.RIGHT_SHOULDER] = landmark(0.35, 0.55, 0, 0.95);
+    webcamPose.landmarks[LandmarkIndex.LEFT_SHOULDER] = landmark(0.65, 0.55, 0, 0.95);
+    webcamPose.landmarks[LandmarkIndex.RIGHT_ELBOW] = landmark(0.28, 0.80, 0, 0.9);
+    webcamPose.landmarks[LandmarkIndex.LEFT_ELBOW] = landmark(0.72, 0.80, 0, 0.9);
+
+    const warp = engine.calculateWarp(webcamPose, garment, FRAME_W, FRAME_H);
+    expect(warp.triangles.length).toBeGreaterThan(60);
+
+    // Torso center MUST be below the shoulder line (0.55 * FRAME_H), never flipped upward!
+    expect(warp.center.y).toBeGreaterThan(0.65 * FRAME_H);
+
+    // Top source vertices (collar/shoulders) must map higher on screen (smaller y) than bottom hem vertices
+    const topSrcTri = warp.triangles.find((t) => t.source[0].y <= 25);
+    const botSrcTri = warp.triangles.find((t) => t.source[2].y >= 170);
+    expect(topSrcTri).toBeDefined();
+    expect(botSrcTri).toBeDefined();
+    if (topSrcTri && botSrcTri) {
+      expect(topSrcTri.target[0].y).toBeLessThan(botSrcTri.target[2].y);
+    }
+  });
+
+  it('applies live fit scale, widthFactor, and offsetX/Y adjustments accurately', () => {
+    engine.resetSmoother();
+    const baseWarp = engine.calculateWarp(uprightPose(), garment, FRAME_W, FRAME_H, {
+      scale: 1,
+      widthFactor: 1,
+      offsetX: 0,
+      offsetY: 0,
+      opacity: 1,
+    });
+
+    engine.resetSmoother();
+    const scaledShiftedWarp = engine.calculateWarp(uprightPose(), garment, FRAME_W, FRAME_H, {
+      scale: 1.2,
+      widthFactor: 1.15,
+      offsetX: 40,
+      offsetY: -30,
+      opacity: 0.9,
+    });
+
+    const minMaxX = (w: ReturnType<ClothingEngine['calculateWarp']>) => {
+      const xs = w.triangles.flatMap((t) => t.target.map((p) => p.x));
+      return { min: Math.min(...xs), max: Math.max(...xs) };
+    };
+    const baseBounds = minMaxX(baseWarp);
+    const modBounds = minMaxX(scaledShiftedWarp);
+
+    expect(modBounds.max - modBounds.min).toBeGreaterThan(baseBounds.max - baseBounds.min);
+    expect(scaledShiftedWarp.center.x).toBeGreaterThan(baseWarp.center.x + 30);
+    expect(scaledShiftedWarp.center.y).toBeGreaterThan(baseWarp.center.y - 30);
+  });
 });

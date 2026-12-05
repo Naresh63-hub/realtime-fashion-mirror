@@ -43,7 +43,8 @@ async function getStaticLandmarker(): Promise<PoseLandmarker | null> {
         },
         runningMode: 'IMAGE',
         numPoses: 1,
-        minPoseDetectionConfidence: 0.25,
+        minPoseDetectionConfidence: 0.2,
+        minPosePresenceConfidence: 0.2,
       });
       staticLandmarker = landmarker;
       logger.debug('MediaPipe static image pose landmarker ready');
@@ -59,6 +60,22 @@ async function getStaticLandmarker(): Promise<PoseLandmarker | null> {
   return staticInitPromise;
 }
 
+/** Rasterizes any image/canvas onto a normalized offscreen canvas for reliable MediaPipe IMAGE detection. */
+function toDetectCanvas(imageElement: HTMLImageElement | HTMLCanvasElement, w: number, h: number): HTMLCanvasElement | HTMLImageElement {
+  if (typeof document === 'undefined' || w <= 0 || h <= 0) return imageElement;
+  const maxDim = 1024;
+  const scale = Math.min(1, maxDim / Math.max(w, h));
+  const cw = Math.max(1, Math.round(w * scale));
+  const ch = Math.max(1, Math.round(h * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = cw;
+  canvas.height = ch;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return imageElement;
+  ctx.drawImage(imageElement, 0, 0, cw, ch);
+  return canvas;
+}
+
 export class ImagePoseService {
   /**
    * Analyzes an image and returns landmark anchors and recommended garment placement.
@@ -72,7 +89,8 @@ export class ImagePoseService {
     try {
       const landmarker = await getStaticLandmarker();
       if (landmarker) {
-        rawResult = landmarker.detect(imageElement);
+        const target = toDetectCanvas(imageElement, width, height);
+        rawResult = landmarker.detect(target);
       }
     } catch (err) {
       logger.warn('Static pose inference error:', err);
@@ -142,7 +160,7 @@ export class ImagePoseService {
         shoulderMidX,
         shoulderMidY,
         collarY,
-        shoulderDistance: Math.max(0.18, Math.min(0.9, shoulderSpan)),
+        shoulderDistance: Math.max(0.12, Math.min(0.9, shoulderSpan)),
         rotationDeg,
         torsoHeight,
         recommendedScale: 1.0,
@@ -151,22 +169,20 @@ export class ImagePoseService {
     }
 
     // Heuristic Fallback when pose detection fails (e.g. wasm unavailable or illustration)
-    // For portrait photos (headshots), the head and face fill the top portion, shoulders start at ~0.56.
-    // For full body photos, shoulders start around ~0.24.
-    const isLikelyPortrait = isTall;
-    const fallbackCollarY = isLikelyPortrait ? 0.56 : 0.24;
-    const fallbackShoulderDist = isLikelyPortrait ? 0.55 : 0.26;
+    const isLikelyPortrait = isTall && width / Math.max(1, height) > 0.78;
+    const fallbackCollarY = isLikelyPortrait ? 0.44 : 0.20;
+    const fallbackShoulderDist = isLikelyPortrait ? 0.48 : 0.26;
 
     return {
       hasPose: false,
       isPortraitOrHeadshot: isLikelyPortrait,
       landmarks: null,
       shoulderMidX: 0.5,
-      shoulderMidY: fallbackCollarY + 0.02,
+      shoulderMidY: fallbackCollarY + 0.03,
       collarY: fallbackCollarY,
       shoulderDistance: fallbackShoulderDist,
       rotationDeg: 0,
-      torsoHeight: isLikelyPortrait ? 0.40 : 0.50,
+      torsoHeight: isLikelyPortrait ? 0.40 : 0.34,
       recommendedScale: 1.0,
       confidence: 0.5,
     };

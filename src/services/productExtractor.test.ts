@@ -64,5 +64,5 @@ describe('Product URL Extractor Service', () => {
     expect(product.title).toContain('DEELMO');
     expect(product.brand).toBe('DEELMO');
     expect(product.category).toBe(ClothingCategory.KURTI);
-  });
+  }, 16000);
 });

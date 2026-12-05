@@ -205,6 +205,15 @@ export interface ClothingWarp {
   center: Point;
 }
 
+/** Real-time interactive fit & size adjustments for Live AR Mirror. */
+export interface LiveFitAdjustments {
+  scale: number;
+  widthFactor: number;
+  offsetX: number;
+  offsetY: number;
+  opacity: number;
+}
+
 // ---------------------------------------------------------------------------
 // Occlusion
 // ---------------------------------------------------------------------------
@@ -317,6 +326,7 @@ export interface TryOnResult {
   timestamp: number;
   modelUsed: string;
   confidence?: number;
+  framingPreset?: 'auto' | 'portrait' | 'half-body' | 'full-body';
 }
 
 export interface LiveSessionInfo {

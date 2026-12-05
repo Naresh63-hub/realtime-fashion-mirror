@@ -22,6 +22,7 @@ import type {
   AppError,
   ClothingItem,
   ClothingWarp,
+  LiveFitAdjustments,
   OcclusionResult,
   Pose,
   SegmentationResult,
@@ -129,6 +130,17 @@ export function useVirtualTryOn(canvasRef: React.RefObject<HTMLCanvasElement | n
   const physicsLastStepRef = useRef<number>(0);
   const batteryInfoRef = useRef<string | undefined>(undefined);
   const isProcessingRef = useRef(false);
+  const liveFitRef = useRef<LiveFitAdjustments>({
+    scale: 1.0,
+    widthFactor: 1.0,
+    offsetX: 0,
+    offsetY: 0,
+    opacity: 0.98,
+  });
+
+  const setLiveFit = useCallback((next: LiveFitAdjustments) => {
+    liveFitRef.current = next;
+  }, []);
 
   // Monitor device battery if supported (for mobile/thermal diagnostics)
   useEffect(() => {
@@ -276,11 +288,16 @@ export function useVirtualTryOn(canvasRef: React.RefObject<HTMLCanvasElement | n
         }
 
         if (pose && activeGarment) {
+          const fit = liveFitRef.current;
+          const orientedFit: LiveFitAdjustments = mirrorRef.current
+            ? { ...fit, offsetX: -fit.offsetX }
+            : fit;
           warpRef.current = pipeline.clothing.calculateWarp(
             pose,
             activeGarment,
             frameWidth,
-            frameHeight
+            frameHeight,
+            orientedFit
           );
           occlusionRef.current = pipeline.occlusion.computeOccluders(pose, frameWidth, frameHeight);
         } else if (!pose) {
@@ -315,6 +332,7 @@ export function useVirtualTryOn(canvasRef: React.RefObject<HTMLCanvasElement | n
           frameAgeMs: performance.now() - frameCaptureTime,
           droppedFrames: pipeline.pose.getDroppedFrames(),
           batteryInfo: batteryInfoRef.current,
+          garmentOpacity: liveFitRef.current.opacity,
         });
 
         // ---- Adaptive cadence bookkeeping ----
@@ -648,6 +666,7 @@ export function useVirtualTryOn(canvasRef: React.RefObject<HTMLCanvasElement | n
     toggleDebug,
     captureScreenshot,
     captureCleanFrame,
+    setLiveFit,
     setError,
     setMaskVisible,
   };

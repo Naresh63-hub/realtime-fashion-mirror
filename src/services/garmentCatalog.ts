@@ -108,7 +108,7 @@ export const FULL_PRODUCT_CATALOG: Product[] = [
     imageUrl: '/garments/tee.png',
     swatch: 'from-emerald-500 to-teal-600',
     brand: 'Verde Studio',
-    retailerUrl: 'https://brand.myshopify.com/products/forest-tee',
+    retailerUrl: 'https://www.amazon.in/s?k=Men+Forest+Green+Combed+Cotton+T-Shirt',
     images: ['/garments/tee.png', '/garments/top.png'],
     colors: [
       { name: 'Forest Green', hex: '#059669', imageUrl: '/garments/tee.png' },
@@ -129,7 +129,7 @@ export const FULL_PRODUCT_CATALOG: Product[] = [
     imageUrl: '/garments/shirt.png',
     swatch: 'from-indigo-500 to-blue-600',
     brand: 'Avenue Stitch',
-    retailerUrl: 'https://www.myntra.com/shirts/avenue-indigo/buy',
+    retailerUrl: 'https://www.myntra.com/indigo-denim-shirt',
     images: ['/garments/shirt.png', '/garments/kurta.png'],
     colors: [
       { name: 'Indigo Blue', hex: '#3730a3', imageUrl: '/garments/shirt.png' },
@@ -150,7 +150,7 @@ export const FULL_PRODUCT_CATALOG: Product[] = [
     imageUrl: '/garments/bomber.png',
     swatch: 'from-slate-600 to-gray-800',
     brand: 'Nordic Craft',
-    retailerUrl: 'https://www.zara.com/in/en/charcoal-bomber.html',
+    retailerUrl: 'https://www.amazon.in/s?k=Men+Charcoal+Bomber+Jacket',
     images: ['/garments/bomber.png', '/garments/jacket.png'],
     colors: [
       { name: 'Charcoal Grey', hex: '#334155', imageUrl: '/garments/bomber.png' },
@@ -170,7 +170,7 @@ export const FULL_PRODUCT_CATALOG: Product[] = [
     imageUrl: '/garments/jacket.png',
     swatch: 'from-zinc-700 to-stone-900',
     brand: 'Vanguard Leather',
-    retailerUrl: 'https://www.zara.com/in/en/biker-jacket.html',
+    retailerUrl: 'https://www.amazon.in/s?k=Men+Black+Leather+Biker+Jacket',
     images: ['/garments/jacket.png', '/garments/bomber.png'],
     colors: [
       { name: 'Pitch Black', hex: '#18181b', imageUrl: '/garments/jacket.png' },
@@ -190,7 +190,7 @@ export const FULL_PRODUCT_CATALOG: Product[] = [
     imageUrl: '/garments/top.png',
     swatch: 'from-rose-400 to-pink-600',
     brand: 'Aura Atelier',
-    retailerUrl: 'https://www.ajio.com/rose-linen-top',
+    retailerUrl: 'https://www.ajio.com/search/?text=women%20pink%20linen%20sleeveless%20top',
     images: ['/garments/top.png', '/garments/kurti.png'],
     colors: [
       { name: 'Rose Quartz', hex: '#fb7185', imageUrl: '/garments/top.png' },
@@ -210,7 +210,7 @@ export const FULL_PRODUCT_CATALOG: Product[] = [
     imageUrl: '/garments/kurti.png',
     swatch: 'from-purple-500 to-fuchsia-600',
     brand: 'Riti Heritage',
-    retailerUrl: 'https://www.myntra.com/kurtis/riti-plum/buy',
+    retailerUrl: 'https://www.myntra.com/plum-silk-kurti',
     images: ['/garments/kurti.png', '/garments/kurta.png'],
     colors: [
       { name: 'Plum Purple', hex: '#9333ea', imageUrl: '/garments/kurti.png' },
@@ -230,7 +230,7 @@ export const FULL_PRODUCT_CATALOG: Product[] = [
     imageUrl: '/garments/dress.png',
     swatch: 'from-blue-600 to-indigo-800',
     brand: 'Velvet Horizon',
-    retailerUrl: 'https://www.zara.com/in/en/sapphire-dress.html',
+    retailerUrl: 'https://www.amazon.in/s?k=Women+Navy+Blue+Midi+A-Line+Dress',
     images: ['/garments/dress.png', '/garments/top.png'],
     colors: [
       { name: 'Sapphire Midnight', hex: '#1e3a8a', imageUrl: '/garments/dress.png' },
